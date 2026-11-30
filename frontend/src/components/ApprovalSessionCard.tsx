@@ -6,7 +6,8 @@ import type { ApprovalEntry, ApprovalSession } from '../api/types'
 import { approvalSessionLink } from '../lib/approvalLink'
 
 const EXPIRED = 'This session has expired. Start a new one.'
-const FAILED = "The approval service can't be reached. Nothing was started."
+const FAILED =
+  "The approval service didn't answer. If a session started, it ends by itself within 10 minutes. Try again."
 
 const ACTIONS: { entry: ApprovalEntry; label: string }[] = [
   { entry: 'enroll', label: 'Enroll a passkey' },
@@ -44,6 +45,8 @@ export default function ApprovalSessionCard() {
 
   const begin = async (next: ApprovalEntry) => {
     setMessage('')
+    setSession(null)
+    setEntry(null)
     try {
       setSession(await start.mutateAsync(next))
       setEntry(next)

@@ -148,8 +148,8 @@ def test_any_other_body_is_refused_before_a_call(tmp_path, stub, body):
 
 
 @pytest.mark.parametrize(("status", "expected", "message"), [
-    (401, 502, REFUSED), (403, 502, REFUSED), (400, 502, REFUSED), (500, 502, REFUSED),
-    (302, 502, REFUSED), (409, 409, UNAVAILABLE), (404, 409, UNAVAILABLE),
+    (401, 502, REFUSED), (403, 502, REFUSED), (400, 502, REFUSED), (500, 503, UNREACHABLE),
+    (302, 503, UNREACHABLE), (409, 409, UNAVAILABLE), (404, 409, UNAVAILABLE),
     (503, 503, UNREACHABLE),
 ])
 def test_a_refusal_shows_one_message_and_is_not_retried(tmp_path, stub, status, expected, message):
@@ -187,7 +187,7 @@ def test_a_missing_or_empty_token_calls_nothing(tmp_path, stub):
 def test_on_without_an_address_calls_nothing(tmp_path):
     client, _ = _client(tmp_path, url="")
     response = client.post(ENDPOINT, json={"entry": "enroll"})
-    assert (response.status_code, response.json()) == (503, {"error": UNREACHABLE})
+    assert (response.status_code, response.json()) == (503, {"error": UNAVAILABLE})
     assert client.get("/api/me").json()["approval_enabled"] is False
 
 
@@ -201,10 +201,10 @@ def test_no_code_copy_or_prf_field_passes_through(tmp_path, stub):
     [], "text", {"session": "s", "code": "c"}, {**ANSWER, "expires_at": "soon"},
     {**ANSWER, "expires_at": True}, {**ANSWER, "session": ""}, b"not json",
 ])
-def test_a_malformed_answer_shows_the_refused_message(tmp_path, stub, body):
+def test_a_malformed_answer_shows_the_no_answer_message(tmp_path, stub, body):
     client, _ = _client(tmp_path, url=stub(body=body).url)
     response = client.post(ENDPOINT, json={"entry": "enroll"})
-    assert (response.status_code, response.json()) == (502, {"error": REFUSED})
+    assert (response.status_code, response.json()) == (503, {"error": UNREACHABLE})
 
 
 def test_only_an_administrator_may_start(tmp_path, stub):
