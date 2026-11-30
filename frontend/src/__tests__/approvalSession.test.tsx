@@ -175,7 +175,7 @@ describe('the shown session', () => {
   }, 8000)
 
   it('is gone after a reload and never reaches a query, storage or the console log', async () => {
-    // Catches a session ID kept in the query cache, browser storage or a log line.
+    // Catches a session ID or short code kept in the query cache, browser storage or a log line.
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
     stubApi({})
     const first = renderCard()
@@ -184,7 +184,9 @@ describe('the shown session', () => {
     const cached = JSON.stringify(first.queryClient.getQueryCache().getAll().map((q) => q.state.data))
     expect(cached).not.toContain(SESSION.session)
     expect(cached).not.toContain(SESSION.code)
-    expect(JSON.stringify({ ...window.localStorage, ...window.sessionStorage })).not.toContain(SESSION.session)
+    const stored = JSON.stringify({ ...window.localStorage, ...window.sessionStorage })
+    expect(stored).not.toContain(SESSION.session)
+    expect(stored).not.toContain(SESSION.code)
     expect(log).not.toHaveBeenCalled()
     first.unmount()
     renderCard()
