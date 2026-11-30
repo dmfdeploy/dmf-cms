@@ -8,6 +8,8 @@ export interface UserIdentity {
   groups: string[]
   awx_configured: boolean
   authentik_configured: boolean
+  // True only when the approval service is configured. Absent counts as false.
+  approval_enabled?: boolean
 }
 
 export interface PlatformTrust {
@@ -855,4 +857,12 @@ export interface SwitchSourceResult {
   updated_at: string
   actor: string
   role: string
+}
+
+export type ApprovalEntry = 'enroll' | 'remove'
+
+export interface ApprovalSession {
+  session: string
+  code: string
+  expires_at: number
 }

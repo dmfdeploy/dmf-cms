@@ -46,11 +46,22 @@ spec:
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- if .Values.catalog.enabled }}
+      {{- if or .Values.catalog.enabled .Values.approval.enabled }}
       volumes:
+        {{- if .Values.catalog.enabled }}
         - name: catalog
           configMap:
             name: {{ include "dmf-cms.fullname" . }}-catalog
+        {{- end }}
+        {{- if .Values.approval.enabled }}
+        - name: approval-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: approval-service
+                  expirationSeconds: 600
+                  path: token
+        {{- end }}
       {{- end }}
       containers:
         - name: dmf-cms
@@ -59,11 +70,18 @@ spec:
           ports:
             - name: http
               containerPort: {{ .Values.service.port }}
-          {{- if .Values.catalog.enabled }}
+          {{- if or .Values.catalog.enabled .Values.approval.enabled }}
           volumeMounts:
+            {{- if .Values.catalog.enabled }}
             - name: catalog
               mountPath: /etc/dmf-cms/catalog
               readOnly: true
+            {{- end }}
+            {{- if .Values.approval.enabled }}
+            - name: approval-token
+              mountPath: /var/run/secrets/dmf-approval
+              readOnly: true
+            {{- end }}
           {{- end }}
           {{- $basePath := "/" -}}
           {{- if eq .Values.ingress.exposureMode "path" -}}
@@ -213,6 +231,12 @@ spec:
             {{- if .Values.env.networkMode }}
             - name: DMF_CONSOLE_NETWORK_MODE
               value: {{ .Values.env.networkMode | quote }}
+            {{- end }}
+            {{- if .Values.approval.enabled }}
+            - name: DMF_CONSOLE_APPROVAL_ENABLED
+              value: "true"
+            - name: DMF_CONSOLE_APPROVAL_SERVICE_URL
+              value: {{ .Values.approval.serviceUrl | quote }}
             {{- end }}
             {{- if .Values.env.approvalPageName }}
             - name: DMF_CONSOLE_APPROVAL_PAGE_NAME

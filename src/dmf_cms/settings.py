@@ -252,6 +252,24 @@ class PlatformTrustSettings:
 
 
 @dataclass(frozen=True)
+class ApprovalSettings:
+    """The console's way to the approval service's internal listener (D9).
+
+    ``enabled`` defaults to off and turns on only for an exact true token, so a typo
+    leaves the feature off. ``service_url`` is the cluster-internal address. The token
+    file is projected for the audience ``approval-service`` and read on every call.
+    """
+
+    enabled: bool = False
+    service_url: str = ""
+    token_path: str = "/var/run/secrets/dmf-approval/token"
+
+    @property
+    def configured(self) -> bool:
+        return self.enabled and self.service_url.startswith(("http://", "https://"))
+
+
+@dataclass(frozen=True)
 class MediaTenancySettings:
     """Tenancy posture for the Media Workloads surface (ADR-0037).
 
@@ -505,6 +523,7 @@ class Settings:
     media_tenancy: MediaTenancySettings = field(default_factory=MediaTenancySettings)
     platform_trust: PlatformTrustSettings = field(default_factory=PlatformTrustSettings)
     setup_requests: SetupRequestSettings = field(default_factory=SetupRequestSettings)
+    approval: ApprovalSettings = field(default_factory=ApprovalSettings)
 
 
 def _parse_group_tenant_map(raw: str | None) -> tuple[tuple[str, tuple[str, ...]], ...]:
@@ -625,5 +644,12 @@ def load_settings() -> Settings:
         setup_requests=SetupRequestSettings(
             env_id=os.getenv("DMF_CONSOLE_SETUP_REQUEST_ENV_ID", ""),
             cluster_uid=os.getenv("DMF_CONSOLE_SETUP_REQUEST_CLUSTER_UID", ""),
+        ),
+        approval=ApprovalSettings(
+            enabled=os.getenv("DMF_CONSOLE_APPROVAL_ENABLED", "").strip().lower()
+            in {"1", "true", "yes", "on"},
+            service_url=os.getenv("DMF_CONSOLE_APPROVAL_SERVICE_URL", "").strip().rstrip("/"),
+            token_path=os.getenv("DMF_CONSOLE_APPROVAL_TOKEN_PATH", "").strip()
+            or ApprovalSettings.token_path,
         ),
     )

@@ -43,6 +43,13 @@ env:
   caFingerprintSha256: ""
   caNotAfter: ""
 
+approval:
+  # Off by default. When on, the console can start an approval session at the
+  # approval service's cluster-internal address and the pod gets a projected
+  # service account token for the audience approval-service.
+  enabled: false
+  serviceUrl: ""
+
 setupRequests:
   # Both bindings must be supplied by trusted deployment inventory. Blank
   # values keep the one-shot setup receipt endpoint disabled, and the chart then
