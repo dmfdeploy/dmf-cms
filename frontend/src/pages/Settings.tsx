@@ -5,6 +5,7 @@ import { APIError } from '../api/client'
 import { settleQuery } from '../lib/queryState'
 import PageHeading from '../components/PageHeading'
 import CertificateAuthorityCard from '../components/CertificateAuthorityCard'
+import ApprovalSessionCard from '../components/ApprovalSessionCard'
 import { usePageTitle } from '../hooks/usePageTitle'
 
 const roleBadgeStyles: Record<string, string> = {
@@ -125,6 +126,8 @@ export default function Settings() {
         )}
 
         <CertificateAuthorityCard />
+
+        <ApprovalSessionCard />
 
         {/* Profile */}
         <div className="bg-panel border border-border rounded-lg mb-6">

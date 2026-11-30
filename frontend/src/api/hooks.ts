@@ -5,6 +5,8 @@ import type {
   WorkflowsListResponse,
   WorkflowLaunchResult,
   WorkflowJobStatus,
+  ApprovalEntry,
+  ApprovalSession,
   PasskeyInvitationResponse,
   SetupRequestReceiptResponse,
   AdminHealthResponse,
@@ -174,6 +176,19 @@ export function useCreatePasskeyInvitation() {
     mutationFn: () =>
       apiCall<PasskeyInvitationResponse>('/api/admin/invitations', {
         method: 'POST',
+      }),
+  })
+}
+
+// The answer holds a session ID and a code. gcTime 0 drops it when the card unmounts,
+// and it never goes into a query.
+export function useStartApprovalSession() {
+  return useMutation({
+    gcTime: 0,
+    mutationFn: (entry: ApprovalEntry) =>
+      apiCall<ApprovalSession>('/api/approval/sessions', {
+        method: 'POST',
+        body: JSON.stringify({ entry }),
       }),
   })
 }

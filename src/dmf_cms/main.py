@@ -111,6 +111,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
+from .approval_sessions import register_routes as register_approval_routes
 from .authentik import (
     AuthentikAPIError,
     add_user_to_group,
@@ -4272,7 +4273,10 @@ def create_app(settings: Settings | None = None, contract: AppContract | None = 
             "groups": user.groups,
             "awx_configured": settings.awx.configured,
             "authentik_configured": settings.authentik.configured,
+            "approval_enabled": settings.approval.configured,
         })
+
+    register_approval_routes(app, lambda request: _require_min_role(request, "admin"))
 
     @app.get("/api/platform-trust")
     async def api_platform_trust(request: Request):
