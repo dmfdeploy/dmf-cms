@@ -30,7 +30,10 @@ ENTRIES = frozenset({"enroll", "remove"})
 TIMEOUT_SECONDS = 10
 MAX_BODY = 4096
 MAX_ANSWER = 65536
-UNREACHABLE = "The approval service can't be reached. Nothing was started."
+UNREACHABLE = (
+    "The approval service didn't answer. If a session started, it ends by itself "
+    "within 10 minutes. Try again."
+)
 REFUSED = "The approval service refused the console. Nothing was started."
 UNAVAILABLE = "The approval service can't start this now. Nothing was started."
 
@@ -51,31 +54,31 @@ def _read_token(path: str) -> str:
     try:
         token = Path(path).read_text(encoding="utf-8").strip()
     except OSError:
-        raise StartFailed(503, UNREACHABLE) from None
+        raise StartFailed(503, UNAVAILABLE) from None
     if not token:
-        raise StartFailed(503, UNREACHABLE)
+        raise StartFailed(503, UNAVAILABLE)
     return token
 
 
 def _failure_for_status(status: int) -> StartFailed:
     if status in (404, 409):
         return StartFailed(409, UNAVAILABLE)
-    if status == 503:  # the service's token review gave no answer: an unknown outcome
-        return StartFailed(503, UNREACHABLE)
-    return StartFailed(502, REFUSED)
+    if 400 <= status < 500:  # a refusal before any session exists
+        return StartFailed(502, REFUSED)
+    return StartFailed(503, UNREACHABLE)  # a 5xx or a redirect: the outcome is unknown
 
 
 def _checked(raw: bytes) -> dict[str, Any]:
     try:
         answer = json.loads(raw)
     except ValueError:
-        raise StartFailed(502, REFUSED) from None
+        raise StartFailed(503, UNREACHABLE) from None
     if not isinstance(answer, dict):
-        raise StartFailed(502, REFUSED)
+        raise StartFailed(503, UNREACHABLE)
     session, code, expires = answer.get("session"), answer.get("code"), answer.get("expires_at")
     if not (isinstance(session, str) and session and isinstance(code, str) and code
             and type(expires) is int):
-        raise StartFailed(502, REFUSED)
+        raise StartFailed(503, UNREACHABLE)
     return {"session": session, "code": code, "expires_at": expires}
 
 
@@ -126,7 +129,7 @@ def register_routes(
         if not approval.enabled:
             return JSONResponse({"error": "not found"}, status_code=404)
         if not approval.configured:
-            return JSONResponse({"error": UNREACHABLE}, status_code=503)
+            return JSONResponse({"error": UNAVAILABLE}, status_code=503)
         entry = await _entry_from(request)
         if entry is None:
             return JSONResponse({"error": "request must be an entry name only"}, status_code=400)

@@ -18,7 +18,8 @@ const TRUST = {
   ca_not_after: '', sandbox: true,
 }
 const SESSION = { session: 'SESSIONID123', code: '4F7K2QAB', expires_at: 4102444800 }
-const UNREACHABLE = "The approval service can't be reached. Nothing was started."
+const UNREACHABLE =
+  "The approval service didn't answer. If a session started, it ends by itself within 10 minutes. Try again."
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -127,6 +128,38 @@ describe('session start', () => {
     await act(async () => { await new Promise((r) => setTimeout(r, 30)) })
     expect(calls.filter((c) => c.url.includes('/api/approval/sessions'))).toHaveLength(1)
   })
+})
+
+describe('a second start that fails', () => {
+  function stubSecondFails(first: { expires_at: number }) {
+    let n = 0
+    stubApi({}, () => (n++ === 0 ? json({ ...SESSION, ...first }) : json({ error: UNREACHABLE }, 503)))
+  }
+
+  it('leaves only the failure message after a live session', async () => {
+    // Catches a failed start that leaves the previous QR code, link and code beside the alert.
+    stubSecondFails({ expires_at: 4102444800 })
+    renderCard()
+    fireEvent.click(await screen.findByText('Enroll a passkey'))
+    await screen.findByTestId('approval-code')
+    fireEvent.click(screen.getByRole('button', { name: 'Enroll a passkey' }))
+    expect((await screen.findByRole('alert')).textContent).toBe(UNREACHABLE)
+    expect(screen.queryByTestId('approval-code')).toBeNull()
+    expect(screen.queryByRole('link')).toBeNull()
+    expect(document.querySelector('svg')).toBeNull()
+  })
+
+  it('leaves only the failure message after an expired session', async () => {
+    // Catches a failed start that leaves the expiry status beside the alert.
+    stubSecondFails({ expires_at: Math.floor(Date.now() / 1000) + 1 })
+    renderCard()
+    fireEvent.click(await screen.findByText('Enroll a passkey'))
+    await screen.findByTestId('approval-code')
+    await screen.findByText('This session has expired. Start a new one.', {}, { timeout: 4000 })
+    fireEvent.click(screen.getByText('Enroll a passkey'))
+    expect((await screen.findByRole('alert')).textContent).toBe(UNREACHABLE)
+    expect(screen.queryByText('This session has expired. Start a new one.')).toBeNull()
+  }, 8000)
 })
 
 describe('the shown session', () => {
