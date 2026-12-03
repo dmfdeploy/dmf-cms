@@ -10,9 +10,10 @@ const FAILED =
   "The approval service didn't answer. If a session started, it ends by itself within 10 minutes. Try again."
 
 const ACTIONS: { entry: ApprovalEntry; label: string }[] = [
-  { entry: 'enroll', label: 'Enroll a passkey' },
-  { entry: 'remove', label: 'Remove a passkey' },
+  { entry: 'enroll', label: 'Add a device' },
+  { entry: 'remove', label: 'Remove a device' },
 ]
+const LINK_CLASS = 'text-accent-blue hover:text-accent-blue/80 text-sm'
 
 function useNow(active: boolean): number {
   const [now, setNow] = useState(() => Date.now())
@@ -39,6 +40,7 @@ export default function ApprovalSessionCard() {
   const [session, setSession] = useState<ApprovalSession | null>(null)
   const [entry, setEntry] = useState<ApprovalEntry | null>(null)
   const [message, setMessage] = useState('')
+  const [secondCode, setSecondCode] = useState(false)
   const now = useNow(session !== null)
   const pageName = trustFailed ? '' : (trust?.approval_page_name ?? '')
   if (!enabled || !pageName) return null
@@ -47,6 +49,7 @@ export default function ApprovalSessionCard() {
     setMessage('')
     setSession(null)
     setEntry(null)
+    setSecondCode(false)
     try {
       setSession(await start.mutateAsync(next))
       setEntry(next)
@@ -56,7 +59,13 @@ export default function ApprovalSessionCard() {
   }
 
   const expired = session !== null && now >= session.expires_at * 1000
-  const link = session ? approvalSessionLink(pageName, session.session) : ''
+  const adding = entry === 'enroll'
+  const firstLink = session
+    ? approvalSessionLink(pageName, session.session, adding ? 'new' : 'remove')
+    : ''
+  const continueLink = session
+    ? approvalSessionLink(pageName, session.session, adding ? 'approve' : 'remove')
+    : ''
 
   return (
     <div data-testid="approval-session-card" className="bg-panel border border-border rounded-lg mb-6">
@@ -65,7 +74,7 @@ export default function ApprovalSessionCard() {
       </div>
       <div className="p-4">
         <p className="text-sm text-muted mb-4">
-          Start an approval on your own device. A session lasts 10 minutes.
+          Add a device to this installation, or remove one. A session lasts 10 minutes.
         </p>
         <div className="flex flex-wrap gap-2">
           {ACTIONS.map(({ entry: name, label }) => (
@@ -80,16 +89,44 @@ export default function ApprovalSessionCard() {
             </button>
           ))}
         </div>
+        {start.isPending && <p role="status" className="mt-4 text-sm text-muted">Starting the session.</p>}
         {message && <p role="alert" className="mt-4 text-sm text-red-300">{message}</p>}
         {session && expired && <p role="status" className="mt-4 text-sm text-muted">{EXPIRED}</p>}
         {session && !expired && (
           <div className="mt-4">
-            <p className="text-xs text-muted mb-2">
-              {ACTIONS.find((a) => a.entry === entry)?.label}
+            <p className="text-sm text-text mb-2">
+              {adding
+                ? 'Scan this code with the new device.'
+                : 'Scan this code with a device that already has a passkey, or continue here.'}
             </p>
             <div className="flex justify-center p-4 bg-bg rounded-xl border border-border">
-              <QRCodeSVG value={link} size={180} level="M" />
+              <QRCodeSVG value={firstLink} size={180} level="M" />
             </div>
+            <div className="mt-3 flex flex-wrap items-center gap-4">
+              <a href={continueLink} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>
+                Continue on this device
+              </a>
+              {adding && (
+                <button
+                  type="button"
+                  onClick={() => setSecondCode(true)}
+                  disabled={secondCode}
+                  className="px-3 py-2 rounded-lg font-medium transition-colors bg-accent-blue text-bg hover:bg-accent-blue/90 text-sm disabled:opacity-60"
+                >
+                  Use another device to approve
+                </button>
+              )}
+            </div>
+            {secondCode && (
+              <div className="mt-4">
+                <p className="text-sm text-text mb-2">
+                  Scan this code with a device that has a passkey for {pageName}.
+                </p>
+                <div className="flex justify-center p-4 bg-bg rounded-xl border border-border">
+                  <QRCodeSVG value={approvalSessionLink(pageName, session.session, 'approve')} size={180} level="M" />
+                </div>
+              </div>
+            )}
             <dl className="mt-3 space-y-2 text-sm text-text">
               <div className="flex gap-4">
                 <dt className="text-[11px] text-muted uppercase tracking-wider font-semibold w-24 shrink-0 pt-0.5">Short code</dt>
@@ -98,10 +135,6 @@ export default function ApprovalSessionCard() {
               <div className="flex gap-4">
                 <dt className="text-[11px] text-muted uppercase tracking-wider font-semibold w-24 shrink-0 pt-0.5">Address</dt>
                 <dd className="break-all">{pageName}</dd>
-              </div>
-              <div className="flex gap-4">
-                <dt className="text-[11px] text-muted uppercase tracking-wider font-semibold w-24 shrink-0 pt-0.5">Link</dt>
-                <dd className="break-all"><a href={link} className="text-accent-blue hover:text-accent-blue/80">{link}</a></dd>
               </div>
               <div className="flex gap-4">
                 <dt className="text-[11px] text-muted uppercase tracking-wider font-semibold w-24 shrink-0 pt-0.5">Expires</dt>
