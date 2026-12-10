@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { ExternalLink } from 'lucide-react'
+import { ExternalLink, Info } from 'lucide-react'
 import { useWorkspaceHealth } from '../../api/hooks'
 import type { WorkspaceAlert } from '../../api/types'
+import { ALERT_TEXTS } from '../../lib/alertTexts'
 import { humanizeAlertName, humanizeContext } from '../../lib/labels'
 import { classifyWorkspaceHealth } from '../../lib/workspaceHealth'
 import { formatDuration } from '../../lib/duration'
@@ -173,6 +174,7 @@ function ProblemRow({ alert }: { alert: WorkspaceAlert }) {
   // shown at default (and never destroyed).
   const title = humanizeAlertName(alert.name)
   const scope = humanizeContext(alert.context)
+  const detail = ALERT_TEXTS[alert.name]?.detail
   // Recomputed on each render from Date.now() — no per-second ticker. A
   // ticker would be Zabbix-faithful but at our 30s health-poll cadence it
   // buys no operator value for the re-render churn it costs; the row is
@@ -191,10 +193,19 @@ function ProblemRow({ alert }: { alert: WorkspaceAlert }) {
               {alert.severity || 'unclassified'}
             </span>
             <h3 className="font-semibold text-sm">{title}</h3>
+            {detail && (
+              <details>
+                <summary className="inline-flex h-6 w-6 items-center justify-center rounded text-muted hover:text-text cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden">
+                  <Info className="w-4 h-4" aria-hidden="true" />
+                  <span className="sr-only">About this problem</span>
+                </summary>
+                <p className="text-xs text-muted mt-1">{detail.join(' ')}</p>
+              </details>
+            )}
             {alert.instance && <span className="text-xs text-muted">{alert.instance}</span>}
           </div>
           {scope && <p className="text-xs text-muted mt-1">{scope}</p>}
-          {(alert.summary || alert.description) && (
+          {!detail && (alert.summary || alert.description) && (
             <p className="text-xs text-muted mt-1">{alert.summary || alert.description}</p>
           )}
           {(alert.name || alert.context) && (

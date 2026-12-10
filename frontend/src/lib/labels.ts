@@ -6,6 +6,8 @@
 // destroyed. Data-driven maps for the known facility conditions/functions,
 // with a humanising fallback for anything not yet mapped.
 
+import { ALERT_TEXTS } from './alertTexts'
+
 // ── Alerts ────────────────────────────────────────────────────────────────
 
 // Known alert rules → plain operator-language titles. Extend as the #166
@@ -26,7 +28,7 @@ const ALERT_TITLES: Record<string, string> = {
 
 export function humanizeAlertName(name: string): string {
   if (!name) return 'Condition'
-  return ALERT_TITLES[name] ?? humaniseIdentifier(name)
+  return ALERT_TEXTS[name]?.title ?? ALERT_TITLES[name] ?? humaniseIdentifier(name)
 }
 
 // "namespace=mxl pod=a" → "mxl · pod a": keep the disambiguating VALUES
