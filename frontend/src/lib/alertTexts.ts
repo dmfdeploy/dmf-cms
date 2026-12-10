@@ -1,6 +1,7 @@
 // Console texts for alerts that need more than a title, kept apart from the
 // components so they can be translated. `detail` is a list of sentences shown
-// behind the info symbol: add or change one sentence with one line.
+// behind the info symbol: one line adds or changes a sentence. An action needs
+// its own change.
 export const ALERT_TEXTS: Record<string, { title: string; detail?: string[] }> = {
   SecretStoreSealed: {
     title: 'The secret store is locked.',
