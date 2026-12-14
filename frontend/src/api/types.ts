@@ -859,7 +859,7 @@ export interface SwitchSourceResult {
   role: string
 }
 
-export type ApprovalEntry = 'enroll' | 'remove'
+export type ApprovalEntry = 'enroll' | 'remove' | 'unseal'
 
 export interface ApprovalSession {
   session: string

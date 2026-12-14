@@ -136,6 +136,7 @@ def test_the_token_file_is_read_on_every_call(tmp_path, stub):
     {"entry": "enroll", "copy": "x", "prf": "y"},
     {"entry": "approve"},
     {"entry": "Enroll"},
+    {"entry": "unseal", "subject": "someone-else"},
     {"entry": ["enroll"]},
     {"code": "ABCDEFGH"},
     {},
@@ -227,3 +228,38 @@ def test_no_log_line_holds_a_session_or_a_code(tmp_path, stub, caplog):
     failed.post(ENDPOINT, json={"entry": "enroll"})
     text = "\n".join(r.getMessage() for r in caplog.records)
     assert ANSWER["session"] not in text and ANSWER["code"] not in text
+
+
+def test_unseal_sends_the_signed_in_user_as_the_subject(tmp_path, stub):
+    service = stub()
+    client, _ = _client(tmp_path, url=service.url)
+    subject = client.get("/api/me").json()["subject"]
+    assert client.post(ENDPOINT, json={"entry": "unseal"}).json() == ANSWER
+    [call] = service.calls
+    assert json.loads(call["body"]) == {"entry": "unseal", "subject": subject}
+
+
+def test_unseal_needs_the_admin_role_and_sends_nothing_otherwise(tmp_path, stub):
+    service = stub()
+    client, _ = _client(tmp_path, url=service.url, groups=("dmf-console-operator",))
+    assert client.post(ENDPOINT, json={"entry": "unseal"}).status_code == 403
+    assert service.calls == []
+
+
+@pytest.mark.parametrize("subject", ["", "a\nb", "x" * 256, "\ud800", "\u00e9" * 128, None, 7])
+def test_unseal_refuses_a_subject_the_service_would_refuse(tmp_path, stub, subject):
+    service = stub()
+    settings = ApprovalSettings(enabled=True, service_url=service.url, token_path=str(tmp_path / "t"))
+    (tmp_path / "t").write_text("tok")
+    with pytest.raises(approval_sessions.StartFailed) as failed:
+        approval_sessions.start_session(settings, "unseal", subject)
+    assert failed.value.message == UNAVAILABLE
+    assert service.calls == []
+
+
+def test_unseal_accepts_the_longest_name(tmp_path, stub):
+    service = stub()
+    settings = ApprovalSettings(enabled=True, service_url=service.url, token_path=str(tmp_path / "t"))
+    (tmp_path / "t").write_text("tok")
+    approval_sessions.start_session(settings, "unseal", "x" * 255)
+    assert len(json.loads(service.calls[0]["body"])["subject"]) == 255

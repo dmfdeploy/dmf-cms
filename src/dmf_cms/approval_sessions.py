@@ -2,7 +2,8 @@
 
 The console asks the approval service's internal listener for a session. It sends its
 own service account token, projected for the audience `approval-service` and read from
-the file on every call. The body is the entry name and nothing else. The answer's
+the file on every call. The body is the entry name, and for an unseal also the signed-in
+user's name. The answer's
 `session`, `code` and `expires_at` are the only fields that leave this module.
 
 A failure gives one fixed message and changes nothing. The console never retries, and no
@@ -14,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import unicodedata
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -26,7 +28,8 @@ from .settings import ApprovalSettings
 
 logger = logging.getLogger(__name__)
 
-ENTRIES = frozenset({"enroll", "remove"})
+ENTRIES = frozenset({"enroll", "remove", "unseal"})
+MAX_SUBJECT_BYTES = 255  # the service keeps a console user name up to this long
 TIMEOUT_SECONDS = 10
 MAX_BODY = 4096
 MAX_ANSWER = 65536
@@ -82,12 +85,30 @@ def _checked(raw: bytes) -> dict[str, Any]:
     return {"session": session, "code": code, "expires_at": expires}
 
 
-def start_session(approval: ApprovalSettings, entry: str) -> dict[str, Any]:
-    """Ask the service for one session. Blocks. Raises `StartFailed` with a fixed message."""
+def _valid_subject(value: object) -> bool:
+    """The service's rule for a console user name: 1 to 255 UTF-8 bytes, no control character."""
+    if not isinstance(value, str) or any(unicodedata.category(c) == "Cc" for c in value):
+        return False
+    try:
+        return 0 < len(value.encode("utf-8")) <= MAX_SUBJECT_BYTES
+    except UnicodeEncodeError:  # a lone surrogate has no UTF-8 form
+        return False
+
+
+def start_session(approval: ApprovalSettings, entry: str, subject: str = "") -> dict[str, Any]:
+    """Ask the service for one session. Blocks. Raises `StartFailed` with a fixed message.
+
+    An unseal also names the signed-in user, which the service records as the requester.
+    """
+    body: dict[str, str] = {"entry": entry}
+    if entry == "unseal":
+        if not _valid_subject(subject):
+            raise StartFailed(503, UNAVAILABLE)
+        body["subject"] = subject
     token = _read_token(approval.token_path)
     request = urllib.request.Request(
         approval.service_url + "/v1/sessions",
-        data=json.dumps({"entry": entry}, separators=(",", ":")).encode(),
+        data=json.dumps(body, separators=(",", ":")).encode(),
         headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
         method="POST",
     )
@@ -122,7 +143,7 @@ def register_routes(
 
     @app.post("/api/approval/sessions")
     async def start_approval_session(request: Request):
-        _, denied = require_admin(request)
+        user, denied = require_admin(request)
         if denied is not None:
             return denied
         approval = request.app.state.settings.approval
@@ -134,7 +155,7 @@ def register_routes(
         if entry is None:
             return JSONResponse({"error": "request must be an entry name only"}, status_code=400)
         try:
-            answer = await asyncio.to_thread(start_session, approval, entry)
+            answer = await asyncio.to_thread(start_session, approval, entry, user.subject)
         except StartFailed as failed:
             logger.warning("approval session start failed: status %s", failed.status)
             return JSONResponse({"error": failed.message}, status_code=failed.status)

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { ExternalLink, Info } from 'lucide-react'
 import { useWorkspaceHealth } from '../../api/hooks'
+import ApprovalSessionCard from '../../components/ApprovalSessionCard'
 import type { WorkspaceAlert } from '../../api/types'
 import { ALERT_TEXTS } from '../../lib/alertTexts'
 import { humanizeAlertName, humanizeContext } from '../../lib/labels'
@@ -174,7 +175,7 @@ function ProblemRow({ alert }: { alert: WorkspaceAlert }) {
   // shown at default (and never destroyed).
   const title = humanizeAlertName(alert.name)
   const scope = humanizeContext(alert.context)
-  const detail = ALERT_TEXTS[alert.name]?.detail
+  const { detail, action } = ALERT_TEXTS[alert.name] ?? {}
   // Recomputed on each render from Date.now() — no per-second ticker. A
   // ticker would be Zabbix-faithful but at our 30s health-poll cadence it
   // buys no operator value for the re-render churn it costs; the row is
@@ -205,6 +206,7 @@ function ProblemRow({ alert }: { alert: WorkspaceAlert }) {
             {alert.instance && <span className="text-xs text-muted">{alert.instance}</span>}
           </div>
           {scope && <p className="text-xs text-muted mt-1">{scope}</p>}
+          {action && <ApprovalSessionCard only={action} />}
           {!detail && (alert.summary || alert.description) && (
             <p className="text-xs text-muted mt-1">{alert.summary || alert.description}</p>
           )}
