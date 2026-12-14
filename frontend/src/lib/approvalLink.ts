@@ -1,5 +1,5 @@
 /** The screen names an approval link can carry. */
-export type ApprovalScreenName = 'first' | 'new' | 'approve' | 'remove'
+export type ApprovalScreenName = 'first' | 'new' | 'approve' | 'remove' | 'unseal'
 
 /**
  * The approval page's link for one session. After `#` it carries the session ID and the

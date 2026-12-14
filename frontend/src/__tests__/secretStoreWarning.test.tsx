@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+vi.mock('qrcode.react', () => ({
+  QRCodeSVG: ({ value }: { value: string }) => <svg data-testid="qr" data-value={value} />,
+}))
 import HealthCore from '../pages/Workspace/HealthCore'
 import type { WorkspaceAlert } from '../api/types'
 
@@ -12,17 +15,38 @@ function alert(name: string): WorkspaceAlert {
   }
 }
 
-function renderCore(name: string) {
-  const body = { configured: true, reachable: true, reason: '', watchdog_firing: true, alerts: [alert(name)] }
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), {
-    status: 200, headers: { 'Content-Type': 'application/json' },
-  })))
+const USER = {
+  subject: 'ops', display_name: 'Ops', email: 'ops@dmf.example.com', role: 'admin',
+  real_role: 'admin', view_as_active: false, groups: [], awx_configured: true,
+  authentik_configured: true, approval_enabled: true,
+}
+const TRUST = { approval_page_name: 'dmf-ab12.local' }
+const SESSION = { session: 'SESSIONID123', code: '4F7K2QAB', expires_at: 4102444800 }
+
+function reply(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+}
+
+function renderCore(name: string, user: object = USER, start: () => Response = () => reply(SESSION)) {
+  const health = { configured: true, reachable: true, reason: '', watchdog_firing: true, alerts: [alert(name)] }
+  const posts: string[] = []
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url.includes('/api/me')) return reply(user)
+    if (url.includes('/api/platform-trust')) return reply(TRUST)
+    if (url.includes('/api/approval/sessions')) {
+      posts.push(String(init?.body))
+      return start()
+    }
+    return reply(health)
+  }))
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
+  render(
     <QueryClientProvider client={client}>
       <MemoryRouter><HealthCore /></MemoryRouter>
     </QueryClientProvider>,
   )
+  return posts
 }
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
@@ -35,7 +59,32 @@ describe('secret store alerts', () => {
     expect(screen.queryByText('raw summary')).toBeNull()
     fireEvent.click(screen.getByText('About this problem'))
     expect(screen.getByText(/After a restart the secret store stays locked\. Running services keep working\. Upgrades, playbook reruns and password changes wait until it is unlocked\./)).toBeTruthy()
+  })
+
+  it('starts an unlock from the sealed row and shows the link and code', async () => {
+    // Catches a button that sends another entry, or a link to another page screen.
+    const posts = renderCore('SecretStoreSealed')
+    fireEvent.click(await screen.findByRole('button', { name: 'Unlock with passkey' }))
+    expect(await screen.findByTestId('approval-code')).toHaveProperty('textContent', SESSION.code)
+    expect(posts.map((body) => JSON.parse(body))).toEqual([{ entry: 'unseal' }])
+    expect(screen.getByTestId('qr').getAttribute('data-value')).toBe('https://dmf-ab12.local/#SESSIONID123.unseal')
+  })
+
+  it.each([
+    ['the role is below admin', { ...USER, role: 'operator' }],
+    ['the value is off', { ...USER, approval_enabled: false }],
+  ])('offers no unlock when %s', async (_name, user) => {
+    renderCore('SecretStoreSealed', user)
+    await screen.findByText('The secret store is locked.')
+    await new Promise((r) => setTimeout(r, 20))
     expect(screen.queryByRole('button', { name: /unlock/i })).toBeNull()
+  })
+
+  it('shows the service message when the start is refused', async () => {
+    renderCore('SecretStoreSealed', USER, () => reply({ error: 'The approval service refused the console. Nothing was started.' }, 502))
+    fireEvent.click(await screen.findByRole('button', { name: 'Unlock with passkey' }))
+    expect((await screen.findByRole('alert')).textContent).toMatch(/refused the console/)
+    expect(screen.queryByTestId('approval-code')).toBeNull()
   })
 
   it('shows the unreachable alert in plain words without unlock wording', async () => {

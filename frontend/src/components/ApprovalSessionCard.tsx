@@ -3,7 +3,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import { APIError } from '../api/client'
 import { useCurrentUser, usePlatformTrust, useStartApprovalSession } from '../api/hooks'
 import type { ApprovalEntry, ApprovalSession } from '../api/types'
-import { approvalSessionLink } from '../lib/approvalLink'
+import { approvalSessionLink, type ApprovalScreenName } from '../lib/approvalLink'
 
 const EXPIRED = 'This session has expired. Start a new one.'
 const FAILED =
@@ -13,6 +13,9 @@ const ACTIONS: { entry: ApprovalEntry; label: string }[] = [
   { entry: 'enroll', label: 'Add a device' },
   { entry: 'remove', label: 'Remove a device' },
 ]
+const SCREEN: Record<ApprovalEntry, ApprovalScreenName> = {
+  enroll: 'new', remove: 'remove', unseal: 'unseal',
+}
 const LINK_CLASS = 'text-accent-blue hover:text-accent-blue/80 text-sm'
 
 function useNow(active: boolean): number {
@@ -31,7 +34,7 @@ function useNow(active: boolean): number {
  * while the value is off. A session lives in this component's state only: a reload clears
  * it, and it never reaches a query, storage or a log.
  */
-export default function ApprovalSessionCard() {
+export default function ApprovalSessionCard({ only }: { only?: { entry: ApprovalEntry; label: string } }) {
   // A failed read hides the card: the console shows nothing it could not confirm.
   const { data: user, isError: userFailed } = useCurrentUser()
   const enabled = !userFailed && user?.approval_enabled === true && user.role === 'admin'
@@ -61,23 +64,27 @@ export default function ApprovalSessionCard() {
   const expired = session !== null && now >= session.expires_at * 1000
   const adding = entry === 'enroll'
   const firstLink = session
-    ? approvalSessionLink(pageName, session.session, adding ? 'new' : 'remove')
+    ? approvalSessionLink(pageName, session.session, entry ? SCREEN[entry] : 'remove')
     : ''
   const continueLink = session
-    ? approvalSessionLink(pageName, session.session, adding ? 'approve' : 'remove')
+    ? approvalSessionLink(pageName, session.session, adding ? 'approve' : SCREEN[entry ?? 'remove'])
     : ''
 
   return (
-    <div data-testid="approval-session-card" className="bg-panel border border-border rounded-lg mb-6">
-      <div className="p-4 border-b border-border">
-        <h2 className="font-bold text-sm text-text">Approval sessions</h2>
-      </div>
-      <div className="p-4">
-        <p className="text-sm text-muted mb-4">
-          Add a device to this installation, or remove one. A session lasts 10 minutes.
-        </p>
+    <div data-testid="approval-session-card" className={only ? 'mt-2' : 'bg-panel border border-border rounded-lg mb-6'}>
+      {!only && (
+        <div className="p-4 border-b border-border">
+          <h2 className="font-bold text-sm text-text">Approval sessions</h2>
+        </div>
+      )}
+      <div className={only ? '' : 'p-4'}>
+        {!only && (
+          <p className="text-sm text-muted mb-4">
+            Add a device to this installation, or remove one. A session lasts 10 minutes.
+          </p>
+        )}
         <div className="flex flex-wrap gap-2">
-          {ACTIONS.map(({ entry: name, label }) => (
+          {(only ? [only] : ACTIONS).map(({ entry: name, label }) => (
             <button
               key={name}
               type="button"
