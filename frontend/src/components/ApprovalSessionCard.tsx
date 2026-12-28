@@ -33,14 +33,17 @@ function useNow(active: boolean): number {
 // While an unseal session is live, ask for fresh health every 5 s: short enough that the
 // warning clears soon after the unlock, and one small read each time. The query's own 30 s
 // refetch skips a hidden tab, and "Continue on this device" opens another tab. A tab that
-// shows again therefore refetches at once.
+// shows again therefore refetches at once. A reply still on its way is kept, so a slow
+// answer lands instead of being replaced at every turn.
 const UNSEAL_POLL_MS = 5000
 
 function useRefreshHealthWhile(active: boolean) {
   const queryClient = useQueryClient()
   useEffect(() => {
     if (!active) return
-    const refresh = () => { void queryClient.invalidateQueries({ queryKey: ['workspace', 'health'] }) }
+    const refresh = () => {
+      void queryClient.invalidateQueries({ queryKey: ['workspace', 'health'] }, { cancelRefetch: false })
+    }
     const onVisible = () => { if (document.visibilityState === 'visible') refresh() }
     const timer = setInterval(refresh, UNSEAL_POLL_MS)
     document.addEventListener('visibilitychange', onVisible)
