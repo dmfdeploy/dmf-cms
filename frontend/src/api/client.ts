@@ -42,9 +42,10 @@ export function kindForStatus(status: number): ErrorKind {
   }
 }
 
-// Covers the AWX wake a switch-source call can wait for (up to 21 minutes by
-// default). A call that runs longer, for example while the switch job runs,
-// ends in `timeout`, whose text says the action may have run.
+// Set above the backend's default request timeout for the AWX wake
+// (`max_startup_wait`, 1260 seconds), which a switch-source call can wait
+// on. A call that runs longer ends in `timeout`, whose text says the
+// action may have run.
 export const DEFAULT_TIMEOUT_MS = 1_500_000
 
 export type ApiCallOptions = RequestInit & { timeoutMs?: number }

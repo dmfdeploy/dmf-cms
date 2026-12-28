@@ -3,6 +3,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import { useCurrentUser, useCreatePasskeyInvitation, useCreateSetupRequestReceipt } from '../api/hooks'
 import { APIError } from '../api/client'
 import { settleQuery } from '../lib/queryState'
+import ActionOutcome, { type Outcome } from '../components/ActionOutcome'
 import PageHeading from '../components/PageHeading'
 import CertificateAuthorityCard from '../components/CertificateAuthorityCard'
 import ApprovalSessionCard from '../components/ApprovalSessionCard'
@@ -40,6 +41,7 @@ export default function Settings() {
   const [enrollmentUrl, setEnrollmentUrl] = useState('')
   const [expires, setExpires] = useState('')
   const [error, setError] = useState('')
+  const [copyOutcome, setCopyOutcome] = useState<Outcome | null>(null)
   const [setupReason, setSetupReason] = useState('')
   const [setupRequestId, setSetupRequestId] = useState('')
   const [setupRequestExpiry, setSetupRequestExpiry] = useState('')
@@ -48,6 +50,7 @@ export default function Settings() {
   const handleCreateInvitation = async () => {
     setError('')
     setEnrollmentUrl('')
+    setCopyOutcome(null)
     try {
       const data = await invitationMutation.mutateAsync()
       setEnrollmentUrl(data.enrollment_url)
@@ -57,8 +60,13 @@ export default function Settings() {
     }
   }
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(enrollmentUrl)
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(enrollmentUrl)
+      setCopyOutcome({ text: 'Link copied.' })
+    } catch {
+      setCopyOutcome({ text: 'Could not copy the link. Select and copy it from the field.' })
+    }
   }
 
   const handleCreateSetupRequest = async () => {
@@ -193,7 +201,13 @@ export default function Settings() {
                       <QRCodeSVG value={enrollmentUrl} size={180} level="M" />
                     </div>
                     <div className="flex items-center gap-2 mt-3 p-3 bg-bg rounded-lg border border-border">
-                      <code className="flex-1 text-xs text-text truncate font-mono">{enrollmentUrl}</code>
+                      <input
+                        readOnly
+                        aria-label="Enrollment link"
+                        value={enrollmentUrl}
+                        onFocus={(e) => e.currentTarget.select()}
+                        className="min-w-0 flex-1 bg-transparent text-xs text-text font-mono"
+                      />
                       <button
                         onClick={handleCopy}
                         className="text-xs text-accent-blue hover:text-accent-blue/80 transition-colors"
@@ -201,6 +215,7 @@ export default function Settings() {
                         Copy
                       </button>
                     </div>
+                    {copyOutcome && <ActionOutcome outcome={copyOutcome} onDismiss={() => setCopyOutcome(null)} />}
                     <div className="text-xs text-muted mt-2">
                       Expires: {expires}
                     </div>
