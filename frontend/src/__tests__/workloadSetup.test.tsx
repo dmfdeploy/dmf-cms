@@ -1405,7 +1405,7 @@ describe('umbrella #432 G6: the Review panel does not contradict an in-flight te
     const finaliseSection = await selectStep('Finalise & Review')
 
     expect(
-      within(finaliseSection).getByText('No teardown, switch, or delete has run yet in this session.'),
+      within(finaliseSection).getByText('Actions started from this step appear here.'),
     ).toBeTruthy()
 
     fireEvent.click(within(finaliseSection).getByRole('button', { name: '⏏ Teardown' }))
@@ -1416,8 +1416,40 @@ describe('umbrella #432 G6: the Review panel does not contradict an in-flight te
 
     await within(finaliseSection).findByText('A teardown is in progress.')
     expect(
-      within(finaliseSection).queryByText('No teardown, switch, or delete has run yet in this session.'),
+      within(finaliseSection).queryByText('Actions started from this step appear here.'),
     ).toBeNull()
+  })
+
+  // The Review state lives in the stage, so a remount empties it. The empty
+  // line must not claim that nothing ran once a teardown has.
+  it('does not claim nothing has run after a teardown ran and the stage remounted', async () => {
+    mkFetch({
+      workload: workload({ lifecycle: 'operate' }),
+      catalog: [catalogEntry({ lifecycle: 'active' })],
+    })
+    renderDetail()
+    await findRail()
+    const first = await selectStep('Finalise & Review')
+    fireEvent.click(within(first).getByRole('button', { name: '⏏ Teardown' }))
+    fireEvent.change(within(first).getByPlaceholderText(REASON_PLACEHOLDER), {
+      target: { value: 'decommission' },
+    })
+    fireEvent.click(within(first).getByRole('button', { name: 'Confirm teardown' }))
+    await within(first).findByText('A teardown is in progress.')
+
+    cleanup()
+    mkFetch({
+      workload: workload({ lifecycle: 'operate' }),
+      catalog: [catalogEntry({ lifecycle: 'active' })],
+    })
+    renderDetail()
+    await findRail()
+    const remounted = await selectStep('Finalise & Review')
+
+    expect(
+      within(remounted).queryByText('No teardown, switch, or delete has run yet in this session.'),
+    ).toBeNull()
+    expect(within(remounted).getByText('Actions started from this step appear here.')).toBeTruthy()
   })
 })
 
