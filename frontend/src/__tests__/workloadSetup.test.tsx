@@ -631,8 +631,8 @@ describe('the honest undetermined flow (backend lifecycle=unknown)', () => {
     // consistent with the lock holding, not separate proof that it does.
     const LOCKED_REASON_TEXT: Record<string, RegExp> = {
       Provision: /the workload can be read again/,
-      Configure: /there is no source to select/,
-      'Finalise & Review': /nothing to tear down/,
+      Configure: /not available in the current workload state/,
+      'Finalise & Review': /not available in the current workload state/,
     }
     const STAGE_CONTROL_NAME: Record<string, RegExp> = {
       Provision: /Deploy/,
@@ -721,18 +721,18 @@ describe('a locked step is reachable and explains itself, but a stage control ne
     // independently explain "Switch source" being absent regardless of which
     // one is actually doing the withholding.
     const configureChip = within(strip).getByRole('button', { name: 'Configure' })
-    expect(within(configureChip).getByText(/there is no source to select/)).toBeTruthy()
+    expect(within(configureChip).getByText(/not available in the current workload state/)).toBeTruthy()
     const configureSection = await selectStep('Configure')
     expect(configureSection.getAttribute('data-step-state')).toBe('locked')
-    expect(within(configureSection).getByText(/there is no source to select/)).toBeTruthy()
+    expect(within(configureSection).getByText(/not available in the current workload state/)).toBeTruthy()
     expect(within(configureSection).queryByRole('button', { name: 'Switch source' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Switch source' })).toBeNull()
 
     const finaliseChip = within(strip).getByRole('button', { name: 'Finalise & Review' })
-    expect(within(finaliseChip).getByText(/nothing to tear down/)).toBeTruthy()
+    expect(within(finaliseChip).getByText(/not available in the current workload state/)).toBeTruthy()
     const finaliseSection = await selectStep('Finalise & Review')
     expect(finaliseSection.getAttribute('data-step-state')).toBe('locked')
-    expect(within(finaliseSection).getByText(/nothing to tear down/)).toBeTruthy()
+    expect(within(finaliseSection).getByText(/not available in the current workload state/)).toBeTruthy()
     expect(within(finaliseSection).queryByRole('button', { name: /Teardown|Delete permanently/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /Teardown|Delete permanently/ })).toBeNull()
   })
@@ -1693,7 +1693,7 @@ describe('a #configure deep link when Configure is locked (GATE-D1 P2.6)', () =>
     // so any role="status" found here would have to be the deleted banner
     // resurrected.
     expect(screen.queryByRole('status')).toBeNull()
-    expect(within(panel).getByText(/there is no source to select/)).toBeTruthy()
+    expect(within(panel).getByText(/not available in the current workload state/)).toBeTruthy()
 
     // No Configure content is reachable anywhere on the page — not folded,
     // not hidden, simply never mounted (P5: FlowStep never renders children
@@ -1705,7 +1705,7 @@ describe('a #configure deep link when Configure is locked (GATE-D1 P2.6)', () =>
     // stated description matches the same reason the panel gives.
     const rail = screen.getByRole('navigation', { name: 'Media workload lifecycle' })
     const configureChip = within(rail).getByRole('button', { name: 'Configure' })
-    expect(within(configureChip).getByText(/there is no source to select/)).toBeTruthy()
+    expect(within(configureChip).getByText(/not available in the current workload state/)).toBeTruthy()
   })
 })
 
@@ -1948,9 +1948,9 @@ describe('the Media Workloads list — single entry per workload', () => {
  */
 async function expectFinaliseWithheld(strip: HTMLElement): Promise<void> {
   const chip = await waitFor(() => within(strip).getByRole('button', { name: 'Finalise & Review' }))
-  expect(within(chip).getByText(/nothing to tear down/)).toBeTruthy()
+  expect(within(chip).getByText(/not available in the current workload state/)).toBeTruthy()
   const finaliseSection = await selectStep('Finalise & Review')
-  expect(within(finaliseSection).getByText(/nothing to tear down/)).toBeTruthy()
+  expect(within(finaliseSection).getByText(/not available in the current workload state/)).toBeTruthy()
   expect(within(finaliseSection).queryByRole('button', { name: 'Delete permanently' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Delete permanently' })).toBeNull()
 }
@@ -2078,7 +2078,7 @@ describe('delete-permanently gate: authorization (umbrella dmfdeploy/dmfdeploy#3
     // test should paper over.
     await waitFor(() => {
       const finaliseChip = within(rail()).getByRole('button', { name: 'Finalise & Review' })
-      expect(within(finaliseChip).getByText(/nothing to tear down/)).toBeTruthy()
+      expect(within(finaliseChip).getByText(/not available in the current workload state/)).toBeTruthy()
     })
     // Still reachable, not merely present — click it, same as the operator
     // could.
@@ -2095,7 +2095,7 @@ describe('delete-permanently gate: authorization (umbrella dmfdeploy/dmfdeploy#3
     releaseMe?.()
     await waitFor(() => expect(queryClient.getQueryState(['user'])?.fetchStatus).toBe('idle'))
     const lockedFinaliseSection = stageSection('Finalise & Review')
-    expect(within(lockedFinaliseSection).getByText(/nothing to tear down/)).toBeTruthy()
+    expect(within(lockedFinaliseSection).getByText(/not available in the current workload state/)).toBeTruthy()
     // Scoped (proves the right place stays empty) AND page-wide (proves
     // nothing leaked outside FinaliseStage's own subtree — a scoped-only
     // check cannot see a control rendered as a sibling of the mounted
