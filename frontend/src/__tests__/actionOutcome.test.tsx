@@ -85,7 +85,9 @@ describe('a rejected action leaves a line', () => {
     wrap(<Topbar />)
     fireEvent.click(screen.getByRole('button', { name: /account menu/ }))
     fireEvent.click(screen.getByRole('button', { name: 'operator' }))
-    await screen.findByText(`View as operator: ${REQUEST_FORBIDDEN_TEXT}`)
+    const line = await screen.findByText(`View as operator: ${REQUEST_FORBIDDEN_TEXT}`)
+    // The line sits below the header, not inside it.
+    expect(line.closest('header')).toBeNull()
     // The menu closed; the line is still there.
     expect(screen.queryByRole('button', { name: 'operator' })).toBeNull()
     await expectStaysUntilDismissed(REQUEST_FORBIDDEN_TEXT)

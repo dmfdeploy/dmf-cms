@@ -293,7 +293,6 @@ export default function Topbar() {
         >
           {transientMessage?.text ?? ''}
         </div>
-        {outcome && <ActionOutcome outcome={outcome} onDismiss={() => setOutcome(null)} />}
 
         {/* Right side: view-as chip, notifications, avatar */}
         <div className="flex items-center gap-5">
@@ -389,6 +388,15 @@ export default function Topbar() {
         </div>
       </div>
     </header>
+
+      {/* The failure line is also a sibling of <header>, for the same reason
+          as the sandbox banner below: it pushes the page down in normal flow
+          and leaves the fixed rail uncovered. pl-20 clears the rail's column. */}
+      {outcome && (
+        <div className="border-b border-border pl-20 pr-4 py-2">
+          <ActionOutcome outcome={outcome} onDismiss={() => setOutcome(null)} />
+        </div>
+      )}
 
       {/* The sandbox banner is a sibling of <header>, not a child. The sidebar
           is fixed at top-14, the height of the header's own row. A banner inside
