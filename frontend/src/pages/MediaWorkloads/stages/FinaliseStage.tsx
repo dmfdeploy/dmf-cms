@@ -82,7 +82,7 @@ const EMPTY_TRACK: EntryTrack = { jobId: null, opId: null, progressOpId: null }
 const PURGE_LABEL = 'Delete permanently'
 const PURGE_TERMINAL_STATES: Operation['state'][] = [..._WATCHED_TERMINAL_STATES, 'error']
 
-export type FinaliseLastJob = { entryKey: string; jobId: number; status: string }
+export type FinaliseLastJob = { entryKey: string; jobId: number; status: string; projectUpdateFailed?: boolean }
 export type FinaliseLastOpOutcome = { entryKey: string; operation: Operation }
 
 export default function FinaliseStage({
@@ -199,9 +199,13 @@ export default function FinaliseStage({
   // status hasn't moved, recreating the callback and re-firing the effect
   // in a tight loop.
   const setLastJobIfChanged = useCallback(
-    (next: { entryKey: string; jobId: number; status: string }) => {
+    (next: FinaliseLastJob) => {
       setLastJob((prev) =>
-        prev && prev.entryKey === next.entryKey && prev.jobId === next.jobId && prev.status === next.status
+        prev &&
+        prev.entryKey === next.entryKey &&
+        prev.jobId === next.jobId &&
+        prev.status === next.status &&
+        prev.projectUpdateFailed === next.projectUpdateFailed
           ? prev
           : next,
       )
@@ -213,14 +217,14 @@ export default function FinaliseStage({
   // infinite-loop defence as ConfigureStage's pendingCallbackFor, applied to
   // JobStatusLine's onStatusChange instead of the switch control's pending
   // flag.
-  const statusCallbacks = useRef(new Map<string, (status: string) => void>())
+  const statusCallbacks = useRef(new Map<string, (status: string, projectUpdateFailed?: boolean) => void>())
   const statusCallbackFor = useCallback(
     (entryKey: string) => {
       let cb = statusCallbacks.current.get(entryKey)
       if (!cb) {
-        cb = (status: string) => {
+        cb = (status: string, projectUpdateFailed?: boolean) => {
           const jobId = trackRef.current[entryKey]?.jobId
-          if (jobId != null) setLastJobIfChanged({ entryKey, jobId, status })
+          if (jobId != null) setLastJobIfChanged({ entryKey, jobId, status, projectUpdateFailed })
         }
         statusCallbacks.current.set(entryKey, cb)
       }
@@ -292,6 +296,7 @@ export default function FinaliseStage({
   const handleTeardown = async (entry: CatalogEntry, reason: string) => {
     guardWrite()
     onJobStart()
+    setLastJob(null)
     const result = await teardownMutation.mutateAsync({ key: entry.key, reason })
     recordAwxWrite({
       request_id: result.request_id ?? '',
@@ -555,6 +560,11 @@ export default function FinaliseStage({
                   {lastJob.status}
                 </p>
               )}
+              {lastJob?.status === 'failed' && lastJob.projectUpdateFailed && (
+                <p className="text-xs text-amber-300">
+                  A required automation update failed. Check the automation service before trying again.
+                </p>
+              )}
               {lastOpOutcome && (
                 <div className="text-xs">
                   {lastOpOutcome.operation.state === 'run_complete' && isAwaitingInventory(lastOpOutcome.entryKey) ? (
@@ -669,7 +679,7 @@ function FinaliseEntry({
   onOpLaunched: (jobId: number) => void
   onOpError: (operation: Operation) => void
   onOpTerminal: (operation: Operation) => void
-  onStatusChange: (status: string) => void
+  onStatusChange: (status: string, projectUpdateFailed?: boolean) => void
   onJobComplete: (status: string) => void
   runningReadout: AutomationRunningReadout
 }) {

@@ -6341,6 +6341,7 @@ def create_app(settings: Settings | None = None, contract: AppContract | None = 
                 "status": info.status,
                 "is_done": info.is_done,
                 "is_running": info.is_running,
+                "project_update_failed": info.project_update_failed,
             })
         except (OSError, AWXTransportError) as exc:
             # #652: same contract as the workflow job poller, including the
