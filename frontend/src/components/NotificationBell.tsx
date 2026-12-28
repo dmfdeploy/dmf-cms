@@ -27,7 +27,7 @@ const severityColor: Record<string, string> = {
 
 // One-line summary that never lies about health (Art. 1).
 function summaryText(state: WorkspaceHealthState): string {
-  if (state.hasProblems) return `${state.alerts.length} firing`
+  if (state.hasProblems) return `${state.alerts.length} firing${state.stale ? ' — last-known' : ''}`
   switch (state.phase) {
     case 'loading':
       return 'Checking…'
@@ -140,7 +140,10 @@ export default function NotificationBell() {
             {state.phase === 'loading' ? (
               <div className="px-4 py-6 text-center text-muted text-sm">Loading alerts…</div>
             ) : state.hasProblems ? (
-              <AlertList alerts={alerts} />
+              <>
+                {state.stale && <p className="px-4 py-3 text-xs text-warn">Alerts could not be refreshed, so this list may be out of date.</p>}
+                <AlertList alerts={alerts} />
+              </>
             ) : nominal ? (
               <div className="px-4 py-6 text-center text-muted text-sm">
                 <CheckCircle className="w-8 h-8 mx-auto mb-2 text-green-500" />

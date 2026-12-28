@@ -31,14 +31,20 @@ function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 }
 
-function renderAdmin(routes: { users?: unknown; usersStatus?: number; groups?: unknown; health?: unknown }) {
+function renderAdmin(routes: {
+  users?: unknown; usersStatus?: number; groups?: unknown; groupsStatus?: number
+  health?: unknown; healthStatus?: number; onHealth?: () => void
+}) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
       const url = (typeof input === 'string' ? input : (input as Request).url).toString()
       if (url.endsWith('/api/admin/users')) return json(routes.users ?? { users: [] }, routes.usersStatus ?? 200)
-      if (url.endsWith('/api/admin/groups')) return json(routes.groups ?? { groups: [] })
-      if (url.endsWith('/api/admin/health')) return json(routes.health ?? {})
+      if (url.endsWith('/api/admin/groups')) return json(routes.groups ?? { groups: [] }, routes.groupsStatus ?? 200)
+      if (url.endsWith('/api/admin/health')) {
+        routes.onHealth?.()
+        return json(routes.health ?? {}, routes.healthStatus ?? 200)
+      }
       return json({})
     }),
   )
@@ -221,5 +227,27 @@ describe('Admin — hold-then-reject (settled error over retained data)', () => 
     expect(
       screen.getByText('Could not be refreshed just now — showing the last successful read. Retrying automatically.'),
     ).toBeTruthy()
+  })
+})
+
+describe('Admin — a 403 versus any other failed read', () => {
+  const settle = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+
+  it('a 403 on the users read alone is enough to show the administrator line', async () => {
+    vi.useFakeTimers()
+    renderAdmin({ usersStatus: 403 })
+    await settle(60)
+    expect(screen.getByText('You need the administrator role to see this page.')).toBeTruthy()
+    expect(screen.queryByText(/Retrying automatically/)).toBeNull()
+  })
+
+  it('a 500 on every read keeps the retry line and keeps polling health', async () => {
+    vi.useFakeTimers()
+    const health = vi.fn()
+    renderAdmin({ usersStatus: 500, groupsStatus: 500, healthStatus: 500, onHealth: health })
+    await settle(60)
+    expect(screen.queryByText('You need the administrator role to see this page.')).toBeNull()
+    await settle(60_100)
+    expect(health.mock.calls.length).toBeGreaterThan(1)
   })
 })

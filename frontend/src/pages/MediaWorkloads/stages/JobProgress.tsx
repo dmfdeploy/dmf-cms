@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { useCatalogJobStatus, useOperationStatus } from '../../../api/hooks'
 import { settleQuery } from '../../../lib/queryState'
 import type { Operation, OperationState } from '../../../api/types'
@@ -79,6 +79,20 @@ const OPERATION_TERMINAL_STATES: Operation['state'][] = [
   'run_complete', 'run_failed', 'failed_rollback_required', 'rollback_incomplete', 'run_status_unknown',
 ]
 
+const UNKNOWN_RESULT = 'The console could not confirm the result. Check the current state before you retry.'
+
+/** What an operation that did not complete reports, in one wording for every stage. */
+export function operationFailureText(operation: Operation): string {
+  if (operation.state === 'run_status_unknown') return UNKNOWN_RESULT
+  return operation.error ?? operation.l3_outcome ?? operation.state
+}
+
+/** "<label> did not complete — <failure>", or, when the result is unknown, "<label>: <sentence>". */
+export function FailureLine({ label, failure }: { label: ReactNode; failure: string }) {
+  if (failure === UNKNOWN_RESULT) return <>{label}: {failure}</>
+  return <>{label} did not complete — {failure}</>
+}
+
 export function OperationStatusLine({
   operationId,
   onLaunched,
@@ -88,7 +102,7 @@ export function OperationStatusLine({
 }: {
   operationId: string
   onLaunched: (jobId: number) => void
-  onError: () => void
+  onError: (operation: Operation) => void
   /**
    * umbrella #403: fires ONCE per operation id, the moment the operation is
    * observed in any of OPERATION_TERMINAL_STATES. The only reliable signal
@@ -142,7 +156,7 @@ export function OperationStatusLine({
     if (operation.state === 'launched' && operation.job_id) {
       timer = setTimeout(() => onLaunched(operation.job_id!), 1000)
     } else if (operation.state === 'error') {
-      timer = setTimeout(() => onError(), 3000)
+      timer = setTimeout(() => onError(operation), 3000)
     } else if (
       onTerminal &&
       OPERATION_TERMINAL_STATES.includes(operation.state) &&
