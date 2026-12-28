@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Trash2 } from 'lucide-react'
 import {
   _WATCHED_TERMINAL_STATES,
+  catalogJobStatusQuery,
   isOperation,
   useCatalog,
   useOperationStatus,
@@ -83,7 +84,7 @@ const PURGE_LABEL = 'Delete permanently'
 const PURGE_TERMINAL_STATES: Operation['state'][] = [..._WATCHED_TERMINAL_STATES, 'error']
 
 export type FinaliseLastJob = { entryKey: string; jobId: number; status: string; projectUpdateFailed?: boolean }
-export type FinaliseLastOpOutcome = { entryKey: string; operation: Operation }
+export type FinaliseLastOpOutcome = { entryKey: string; operation: Operation; projectUpdateFailed?: boolean }
 
 export default function FinaliseStage({
   workload,
@@ -297,6 +298,7 @@ export default function FinaliseStage({
     guardWrite()
     onJobStart()
     setLastJob(null)
+    setLastOpOutcome(null)
     const result = await teardownMutation.mutateAsync({ key: entry.key, reason })
     recordAwxWrite({
       request_id: result.request_id ?? '',
@@ -339,6 +341,19 @@ export default function FinaliseStage({
   const handleOpTerminal = (key: string, operation: Operation) => {
     setTrack((prev) => ({ ...prev, [key]: EMPTY_TRACK }))
     setLastOpOutcome({ entryKey: key, operation })
+    // A failed run keeps its job: read it once to learn whether the project
+    // update failed. A failed read leaves the generic failure as it is.
+    if (operation.state === 'run_failed' && operation.job_id != null) {
+      queryClient
+        .fetchQuery({ ...catalogJobStatusQuery(key, operation.job_id), retry: false })
+        .then((job) => {
+          if (job.status !== 'failed' || !job.project_update_failed) return
+          setLastOpOutcome((prev) =>
+            prev?.operation.operation_id === operation.operation_id ? { ...prev, projectUpdateFailed: true } : prev,
+          )
+        })
+        .catch(() => {})
+    }
     // Only this entry's own outcome changes its own pending state.
     setAwaitingKeys((prev) => {
       const others = prev.filter((k) => k !== key)
@@ -581,6 +596,11 @@ export default function FinaliseStage({
                         label={<>Teardown of <span className="font-mono">{lastOpOutcome.entryKey}</span></>}
                         failure={operationFailureText(lastOpOutcome.operation)}
                       />
+                    </p>
+                  )}
+                  {lastOpOutcome.projectUpdateFailed && (
+                    <p className="text-amber-300">
+                      A required automation update failed. Check the automation service before trying again.
                     </p>
                   )}
                 </div>
