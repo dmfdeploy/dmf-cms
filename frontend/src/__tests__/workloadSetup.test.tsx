@@ -1405,7 +1405,7 @@ describe('umbrella #432 G6: the Review panel does not contradict an in-flight te
     const finaliseSection = await selectStep('Finalise & Review')
 
     expect(
-      within(finaliseSection).getByText('Actions started from this step appear here.'),
+      within(finaliseSection).getByText('No actions from this step to show.'),
     ).toBeTruthy()
 
     fireEvent.click(within(finaliseSection).getByRole('button', { name: '⏏ Teardown' }))
@@ -1416,7 +1416,7 @@ describe('umbrella #432 G6: the Review panel does not contradict an in-flight te
 
     await within(finaliseSection).findByText('A teardown is in progress.')
     expect(
-      within(finaliseSection).queryByText('Actions started from this step appear here.'),
+      within(finaliseSection).queryByText('No actions from this step to show.'),
     ).toBeNull()
   })
 
@@ -1449,7 +1449,36 @@ describe('umbrella #432 G6: the Review panel does not contradict an in-flight te
     expect(
       within(remounted).queryByText('No teardown, switch, or delete has run yet in this session.'),
     ).toBeNull()
-    expect(within(remounted).getByText('Actions started from this step appear here.')).toBeTruthy()
+    expect(within(remounted).getByText('No actions from this step to show.')).toBeTruthy()
+  })
+
+  // The wizard mounts one step at a time, so leaving Finalise drops its
+  // records, and the empty line shows again on return.
+  it('drops the record once you leave Finalise by Previous and come back', async () => {
+    mkFetch({
+      workload: workload({ lifecycle: 'operate' }),
+      catalog: [catalogEntry({ lifecycle: 'active' })],
+    })
+    renderDetail()
+    await findRail()
+    const first = await selectStep('Finalise & Review')
+    fireEvent.click(within(first).getByRole('button', { name: '⏏ Teardown' }))
+    fireEvent.change(within(first).getByPlaceholderText(REASON_PLACEHOLDER), {
+      target: { value: 'decommission' },
+    })
+    fireEvent.click(within(first).getByRole('button', { name: 'Confirm teardown' }))
+    await within(first).findByText(/job #502/)
+    expect(
+      within(first).queryByText('No actions from this step to show.'),
+    ).toBeNull()
+
+    fireEvent.click(await screen.findByRole('button', { name: '← Previous' }, { timeout: 5000 }))
+    const back = await selectStep('Finalise & Review')
+
+    expect(within(back).queryByText(/job #502/)).toBeNull()
+    expect(
+      within(back).getByText('No actions from this step to show.'),
+    ).toBeTruthy()
   })
 })
 
