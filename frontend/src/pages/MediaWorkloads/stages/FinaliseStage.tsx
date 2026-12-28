@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { Trash2 } from 'lucide-react'
@@ -82,6 +82,9 @@ const EMPTY_TRACK: EntryTrack = { jobId: null, opId: null, progressOpId: null }
 const PURGE_LABEL = 'Delete permanently'
 const PURGE_TERMINAL_STATES: Operation['state'][] = [..._WATCHED_TERMINAL_STATES, 'error']
 
+export type FinaliseLastJob = { entryKey: string; jobId: number; status: string }
+export type FinaliseLastOpOutcome = { entryKey: string; operation: Operation }
+
 export default function FinaliseStage({
   workload,
   state,
@@ -91,6 +94,10 @@ export default function FinaliseStage({
   onJobStart,
   user,
   runningReadout,
+  lastJob,
+  setLastJob,
+  lastOpOutcome,
+  setLastOpOutcome,
 }: {
   workload: MediaWorkload
   state: StageState
@@ -128,6 +135,11 @@ export default function FinaliseStage({
    * AutomationInProgressNotice; this component does no gating of its own.
    */
   runningReadout: AutomationRunningReadout
+  /** The last finished job and the last teardown outcome; held by the parent so they outlive this step. */
+  lastJob: FinaliseLastJob | null
+  setLastJob: Dispatch<SetStateAction<FinaliseLastJob | null>>
+  lastOpOutcome: FinaliseLastOpOutcome | null
+  setLastOpOutcome: Dispatch<SetStateAction<FinaliseLastOpOutcome | null>>
 }) {
   // `awaitingKeys` are the entries whose teardown job finished but whose
   // inventory record may still read `active`: while any does, the catalog is
@@ -148,7 +160,6 @@ export default function FinaliseStage({
   const queryClient = useQueryClient()
 
   const [track, setTrack] = useState<Record<string, EntryTrack>>({})
-  const [lastJob, setLastJob] = useState<{ entryKey: string; jobId: number; status: string } | null>(null)
   // umbrella #403: a teardown tracked by OPERATION id (the async path — see
   // handleTeardown below) used to have no way back OUT of `track` unless the
   // transient `launched` state was actually observed, because neither
@@ -160,7 +171,6 @@ export default function FinaliseStage({
   // short of a remount. `lastOpOutcome` is this path's own review record —
   // same idea as `purgeReview` below, kept separate because it can name a
   // DIFFERENT entry than the last completed job.
-  const [lastOpOutcome, setLastOpOutcome] = useState<{ entryKey: string; operation: Operation } | null>(null)
 
   const [purgeArming, setPurgeArming] = useState(false)
   const [purgeOutcome, setPurgeOutcome] = useState<Outcome | null>(null)
@@ -193,7 +203,7 @@ export default function FinaliseStage({
           : next,
       )
     },
-    [],
+    [setLastJob],
   )
 
   // A STABLE callback per catalog entry (cached across renders) — the same

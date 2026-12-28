@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { CalendarCheck, CheckCircle2, HelpCircle, type LucideIcon } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import {
@@ -55,6 +55,8 @@ export default function ProvisionStage({
   onBusyChange,
   onJobStart,
   onPromotedActionChange,
+  failedDeploys,
+  setFailedDeploys,
 }: {
   workload: MediaWorkload
   state: StageState
@@ -80,6 +82,9 @@ export default function ProvisionStage({
    * that never needs the signal simply never reads it.
    */
   onPromotedActionChange?: (hasPromotedAction: boolean) => void
+  /** Why the last deploy of each entry did not complete; held by the parent so it outlives this step. */
+  failedDeploys: Record<string, string>
+  setFailedDeploys: Dispatch<SetStateAction<Record<string, string>>>
 }) {
   // `catalogFailed` is threaded
   // into the absence claim below — a failed catalog read left `entries`
@@ -110,8 +115,6 @@ export default function ProvisionStage({
   const queryClient = useQueryClient()
 
   const [track, setTrack] = useState<Record<string, EntryTrack>>({})
-  // Why the last deploy of an entry did not complete; cleared by the next deploy of it.
-  const [failedDeploys, setFailedDeploys] = useState<Record<string, string>>({})
 
   const functionKeys = workload.functions.map((f) => f.function_key)
   // #344: aggregated through the workload's CURRENT function keys, not

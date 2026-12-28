@@ -112,6 +112,8 @@ function renderStage() {
           actions={['deploy']}
           onBusyChange={vi.fn()}
           onJobStart={vi.fn()}
+          failedDeploys={{}}
+          setFailedDeploys={vi.fn()}
         />
       </MemoryRouter>
     </QueryClientProvider>,

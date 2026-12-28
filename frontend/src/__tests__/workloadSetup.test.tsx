@@ -1452,9 +1452,8 @@ describe('umbrella #432 G6: the Review panel does not contradict an in-flight te
     expect(within(remounted).getByText('No actions from this step to show.')).toBeTruthy()
   })
 
-  // The wizard mounts one step at a time, so leaving Finalise drops its
-  // records, and the empty line shows again on return.
-  it('drops the record once you leave Finalise by Previous and come back', async () => {
+  // The wizard holds the last job above the step, so it is still shown on return.
+  it('keeps the record once you leave Finalise by Previous and come back', async () => {
     mkFetch({
       workload: workload({ lifecycle: 'operate' }),
       catalog: [catalogEntry({ lifecycle: 'active' })],
@@ -1475,10 +1474,8 @@ describe('umbrella #432 G6: the Review panel does not contradict an in-flight te
     fireEvent.click(await screen.findByRole('button', { name: '← Previous' }, { timeout: 5000 }))
     const back = await selectStep('Finalise & Review')
 
-    expect(within(back).queryByText(/job #502/)).toBeNull()
-    expect(
-      within(back).getByText('No actions from this step to show.'),
-    ).toBeTruthy()
+    expect(within(back).getByText(/Last job:/)).toBeTruthy()
+    expect(within(back).queryByText('No actions from this step to show.')).toBeNull()
   })
 })
 
