@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 import dmf_cms.main as main
 from dmf_cms import security
 from dmf_cms.authentik import AuthentikAPIError
-from dmf_cms.awx import AWXAPIError
+from dmf_cms.awx import AWXAPIError, AWXJobInfo
 from dmf_cms.catalog import CatalogEntry
 from dmf_cms.main import create_app
 from dmf_cms.settings import AuthentikSettings, AWXSettings, L3Settings, OIDCSettings, Settings
@@ -103,6 +103,13 @@ def test_catalog_job_status_error_omits_body():
     assert resp.status_code == 200
     assert SENTINEL not in resp.text
     assert resp.json()["status"] == "error"
+
+
+def test_catalog_job_status_carries_project_update_failed(monkeypatch):
+    info = AWXJobInfo(job_id=5, status="failed", project_update_failed=True)
+    monkeypatch.setattr(main, "get_job_status", lambda **k: info)
+    resp = _client(OPERATOR).get("/api/catalog/mxl-videotest-view/status/5")
+    assert resp.json()["project_update_failed"] is True
 
 
 def test_admin_groups_error_is_sanitised(monkeypatch):

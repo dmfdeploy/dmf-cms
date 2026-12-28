@@ -73,6 +73,8 @@ class AWXJobInfo:
     url: str = ""
     elapsed: float = 0.0
     failed: bool = False
+    # A failed job whose recorded explanation names a failed project update.
+    project_update_failed: bool = False
 
     @property
     def is_done(self) -> bool:
@@ -514,6 +516,24 @@ def find_active_job_for_template(
     return int(results[0]["id"]) if results else None
 
 
+def _project_update_failed(result: dict) -> bool:
+    """True when AWX says this job failed because a project update failed.
+
+    Any other explanation gives False.
+    """
+    explanation = result.get("job_explanation")
+    prefix = "Previous Task Failed: "
+    if result.get("status") != "failed" or not isinstance(explanation, str):
+        return False
+    if len(explanation) > 4096 or not explanation.startswith(prefix):
+        return False
+    try:
+        dependency = json.loads(explanation[len(prefix):])
+    except (ValueError, RecursionError):
+        return False
+    return isinstance(dependency, dict) and dependency.get("job_type") == "project_update"
+
+
 def get_job_status(
     *,
     api_url: str,
@@ -535,6 +555,7 @@ def get_job_status(
         url=str(result.get("url", "")),
         elapsed=float(result.get("elapsed", 0)),
         failed=result.get("failed", False),
+        project_update_failed=_project_update_failed(result),
     )
 
 

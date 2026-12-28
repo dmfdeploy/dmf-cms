@@ -178,6 +178,9 @@ interface JobServer {
   catalogLifecycle: CatalogEntry['lifecycle']
   jobStatus: string
   jobDone: boolean
+  projectUpdateFailed?: boolean
+  // Set to end the operation without handing off to a job.
+  opEndsWithoutJob?: string
   catalogReads: number
   jobReads: number
 }
@@ -209,12 +212,16 @@ function stubJobPathServer(initial: Partial<JobServer> = {}): JobServer {
       if (url.match(/\/api\/catalog\/crosspoint\/teardown$/)) {
         return json({ ...operation('waking'), job_id: null, request_id: 'req-inv' })
       }
-      if (url.endsWith('/api/operations/op-inv')) return json({ ...operation('launched'), job_id: 7001 })
+      if (url.endsWith('/api/operations/op-inv')) {
+        return server.opEndsWithoutJob
+          ? json({ ...operation(server.opEndsWithoutJob), job_id: null })
+          : json({ ...operation('launched'), job_id: 7001 })
+      }
       if (url.match(/\/api\/catalog\/crosspoint\/status\/7001$/)) {
         server.jobReads += 1
         return json({
           job_id: 7001, status: server.jobStatus, is_done: server.jobDone,
-          is_running: !server.jobDone,
+          is_running: !server.jobDone, project_update_failed: server.projectUpdateFailed,
         })
       }
       return json({})
@@ -452,6 +459,40 @@ describe('Finalise & Review: the launched -> job-id path confirms against the in
     // The in-flight tracker clears (the Teardown button returns) once the job completes.
     await within(finalise).findByRole('button', { name: /Teardown/ }, { timeout: 5000 })
     expect(finalise.textContent).not.toMatch(waitingFor('crosspoint'))
+  }, 40_000)
+
+  const AUTOMATION_UPDATE_LINE = /A required automation update failed\. Check the automation service before trying again\./
+
+  it('T7d: a failed teardown job with a failed project update keeps the automation line after the tracker clears', async () => {
+    stubJobPathServer({ jobStatus: 'failed', jobDone: true, projectUpdateFailed: true })
+    const { finalise } = await mountFinalise(newQueryClient())
+    armAndConfirmTeardown(finalise)
+
+    await within(finalise).findByRole('button', { name: /Teardown/ }, { timeout: 15_000 })
+    expect(finalise.textContent).toMatch(AUTOMATION_UPDATE_LINE)
+  }, 40_000)
+
+  it('T7f: a job that is not failed shows no automation line even when the flag is set', async () => {
+    stubJobPathServer({ catalogLifecycle: 'active', jobStatus: 'successful', jobDone: true, projectUpdateFailed: true })
+    const { finalise } = await mountFinalise(newQueryClient())
+    armAndConfirmTeardown(finalise)
+
+    await waitFor(() => expect(finalise.textContent).toMatch(waitingFor('crosspoint')), { timeout: 10_000 })
+    expect(finalise.textContent).not.toMatch(AUTOMATION_UPDATE_LINE)
+  }, 40_000)
+
+  it('T7e: a later teardown that ends without a job does not bring back the old job\'s automation line', async () => {
+    const server = stubJobPathServer({ jobStatus: 'failed', jobDone: true, projectUpdateFailed: true })
+    const { finalise } = await mountFinalise(newQueryClient())
+    armAndConfirmTeardown(finalise)
+    await within(finalise).findByRole('button', { name: /Teardown/ }, { timeout: 15_000 })
+    expect(finalise.textContent).toMatch(AUTOMATION_UPDATE_LINE)
+
+    server.opEndsWithoutJob = 'run_failed'
+    armAndConfirmTeardown(finalise)
+    await within(finalise).findByRole('button', { name: /Teardown/ }, { timeout: 15_000 })
+    expect(finalise.textContent).not.toMatch(AUTOMATION_UPDATE_LINE)
+    expect(finalise.textContent).not.toMatch(/Last job: #7001/)
   }, 40_000)
 
   it('T7c: a pending key is released even when the catalog already read non-active, so a later redeploy is not held back', async () => {

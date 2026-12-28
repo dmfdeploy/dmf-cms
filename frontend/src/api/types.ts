@@ -612,6 +612,7 @@ export interface CatalogJobStatus {
   status: string
   is_done: boolean
   is_running: boolean
+  project_update_failed?: boolean
 }
 
 // MXL Flows (libfabric/tcp cross-host demo evaluation)

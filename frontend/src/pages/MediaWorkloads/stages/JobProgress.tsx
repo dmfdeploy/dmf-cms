@@ -249,7 +249,7 @@ export function JobStatusLine({
   // `status` is the job's final status, so a caller can tell success from
   // failure without keeping its own copy of it.
   onComplete: (key: string, status: string) => void
-  onStatusChange?: (status: string) => void
+  onStatusChange?: (status: string, projectUpdateFailed?: boolean) => void
   onDoneChange?: (done: boolean) => void
 }) {
   // (umbrella #385) Same shape as
@@ -258,8 +258,8 @@ export function JobStatusLine({
   const { data: jobStatus, failed } = settleQuery(useCatalogJobStatus(entryKey, jobId))
 
   useEffect(() => {
-    if (jobStatus?.status) onStatusChange?.(jobStatus.status)
-  }, [jobStatus?.status, onStatusChange])
+    if (jobStatus?.status) onStatusChange?.(jobStatus.status, jobStatus.project_update_failed)
+  }, [jobStatus?.status, jobStatus?.project_update_failed, onStatusChange])
 
   useEffect(() => {
     onDoneChange?.(Boolean(jobStatus?.is_done))
