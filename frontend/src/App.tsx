@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Routes, Route, Navigate, useLocation, useParams } from 'react-router'
 import { useCurrentUser } from './api/hooks'
+import { APIError } from './api/client'
 import { useAuthStore } from './store/auth'
 import Shell from './components/Shell'
 import ProtectedRoute from './components/ProtectedRoute'
@@ -49,20 +50,21 @@ export default function App() {
   // ghost-grid and throbber harnesses, for the same reason (their own
   // specimens stub `window.fetch` themselves; App.tsx's own /api/me call
   // must not race ahead of that stub).
-  const { data: user, isLoading: userLoading, isError } = useCurrentUser(!anyHarness)
+  const { data: user, isLoading: userLoading, isError, error: userError } = useCurrentUser(!anyHarness)
+  const signedOut = userError instanceof APIError && userError.kind === 'unauthenticated'
   const { setUser, setLoading } = useAuthStore()
 
   useEffect(() => {
     if (anyHarness) return
-    if (userLoading) {
+    if (signedOut) {
+      // Only a 401 means the session ended, even when a user is held.
+      window.location.href = '/auth/login'
+    } else if (userLoading) {
       setLoading(true)
     } else if (user) {
       setUser(user)
-    } else if (isError) {
-      // Not authenticated, redirect to login
-      window.location.href = '/auth/login'
     }
-  }, [anyHarness, user, userLoading, isError, setUser, setLoading])
+  }, [anyHarness, user, userLoading, signedOut, setUser, setLoading])
 
   if (devHarness) {
     return <LifecycleRailHarness />
@@ -91,7 +93,11 @@ export default function App() {
       <div className="flex items-center justify-center min-h-screen bg-bg">
         <div className="text-center">
           <h1 className="text-2xl font-bold text-accent mb-2">DMF Console</h1>
-          <p className="text-muted">Redirecting to login...</p>
+          <p className="text-muted">
+            {isError && !signedOut
+              ? 'The console could not load your session. Reload to try again.'
+              : 'Redirecting to login...'}
+          </p>
         </div>
       </div>
     )

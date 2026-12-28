@@ -341,17 +341,17 @@ describe('ReasonConfirm variant="danger" (umbrella #347, delete-permanently)', (
       vi.stubGlobal('fetch', vi.fn(async () => response))
       await apiCall('/api/x').catch((e: unknown) => caught.push(e))
     }
-    expect(caught[0]).toBeInstanceOf(SyntaxError)
-    expect(caught[1]).toBeInstanceOf(APIError)
-    for (const error of caught) {
+    expect((caught[0] as APIError).kind).toBe('server')
+    expect((caught[1] as APIError).kind).toBe('forbidden')
+    const refusedFlags = [false, true]
+    caught.forEach((error, i) => {
       const { unmount } = render(
         <ReasonConfirm title="T" description="D" error={error} onConfirm={vi.fn()} onCancel={() => {}} />,
       )
-      const refused = error instanceof APIError
-      expect(!!screen.queryByText(/nothing was changed/)).toBe(refused)
-      expect(!!screen.queryByText(/could not confirm the result/)).toBe(!refused)
+      expect(!!screen.queryByText(/nothing was changed/)).toBe(refusedFlags[i])
+      expect(!!screen.queryByText(/could not confirm the result/)).toBe(!refusedFlags[i])
       unmount()
-    }
+    })
   })
 
   it('the default (omitted) variant is unaffected — no destructive badge, unchanged styling', () => {
@@ -548,7 +548,7 @@ describe('ReasonConfirm capacity refusal', () => {
         onCancel={() => {}}
       />,
     )
-    expect(screen.getByText(/Check your access, then retry/)).toBeTruthy()
+    expect(screen.getByText(/You don't have access to do that, so nothing was changed/)).toBeTruthy()
   })
 })
 
