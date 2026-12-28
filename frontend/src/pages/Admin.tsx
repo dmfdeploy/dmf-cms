@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
-import { useAdminUsers, useAdminGroups, useAdminHealth, useCreatePasskeyInvitation } from '@/api/hooks'
+import { useAdminUsers, useAdminGroups, useAdminHealth, useCreatePasskeyInvitation, isForbidden } from '@/api/hooks'
 import { Users, Bot, Activity } from 'lucide-react'
 import type { AdminUser, PasskeyInvitationResponse } from '@/api/types'
 import { settleQuery } from '@/lib/queryState'
@@ -110,9 +110,13 @@ export default function Admin() {
   //
   // (umbrella #385) retrofitted onto settleQuery —
   // `.isError`/`.isLoading` below become `.failed`/`.loading`.
-  const users = settleQuery(useAdminUsers())
-  const groups = settleQuery(useAdminGroups())
-  const health = settleQuery(useAdminHealth())
+  const usersQuery = useAdminUsers()
+  const groupsQuery = useAdminGroups()
+  const healthQuery = useAdminHealth()
+  const users = settleQuery(usersQuery)
+  const groups = settleQuery(groupsQuery)
+  const health = settleQuery(healthQuery)
+  const forbidden = [usersQuery, groupsQuery, healthQuery].some((q) => isForbidden(q.error))
   const inviteMutation = useCreatePasskeyInvitation()
   const [inviteOutcome, setInviteOutcome] = useState<Outcome | null>(null)
   const [showQR, setShowQR] = useState(false)
@@ -133,6 +137,15 @@ export default function Admin() {
     } catch (error) {
       setInviteOutcome({ label: INVITE_LABEL, error })
     }
+  }
+
+  if (forbidden) {
+    return (
+      <div className="flex-1 overflow-y-auto p-6">
+        <PageHeading>Admin</PageHeading>
+        <p className="text-sm text-muted">You need the administrator role to see this page.</p>
+      </div>
+    )
   }
 
   return (

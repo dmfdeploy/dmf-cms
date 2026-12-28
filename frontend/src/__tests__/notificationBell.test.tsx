@@ -177,6 +177,40 @@ describe('NotificationBell', () => {
     expect(screen.getByText(/could not be confirmed just now/)).toBeTruthy()
   })
 
+  it('retained alerts read last-known in the summary and the panel after a failed refetch', async () => {
+    vi.useFakeTimers()
+    let calls = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        calls += 1
+        return calls === 1
+          ? new Response(JSON.stringify(health([alert('HostMemoryPressure', 'warning')])), { status: 200 })
+          : new Response('boom', { status: 500 })
+      }),
+    )
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <NotificationBell />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60)
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_100)
+    })
+    act(() => {
+      screen.getByRole('button', { name: 'Monitoring alerts, 1' }).click()
+    })
+
+    expect(screen.getByText('1 firing — last-known')).toBeTruthy()
+    expect(screen.getByText('Alerts could not be refreshed, so this list may be out of date.')).toBeTruthy()
+  })
+
   it('exposes disclosure state and links the trigger to its panel', async () => {
     renderBell(health([]))
     const btn = await screen.findByRole('button', { name: 'Monitoring alerts' })

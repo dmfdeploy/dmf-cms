@@ -226,11 +226,16 @@ export function useWorkflowJobStatus(jobId: number | null) {
   })
 }
 
+// A 403 will not change on the next read, so the admin reads stop polling on it.
+export function isForbidden(error: unknown): boolean {
+  return error instanceof APIError && error.kind === 'forbidden'
+}
+
 export function useAdminHealth() {
   return useQuery({
     queryKey: ['admin', 'health'],
     queryFn: () => apiCall<AdminHealthResponse>('/api/admin/health'),
-    refetchInterval: 30_000,
+    refetchInterval: (query) => (isForbidden(query.state.error) ? false : 30_000),
     retry: false,
   })
 }
@@ -380,7 +385,7 @@ export function useAdminGroups() {
   return useQuery({
     queryKey: ['admin', 'groups'],
     queryFn: () => apiCall<AdminGroupsResponse>('/api/admin/groups'),
-    refetchInterval: 60_000,
+    refetchInterval: (query) => (isForbidden(query.state.error) ? false : 60_000),
     staleTime: 30_000,
   })
 }

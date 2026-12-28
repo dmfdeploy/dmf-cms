@@ -14,7 +14,7 @@ import type { CatalogEntry, MediaWorkload, Operation } from '../../../api/types'
 import type { StageActionId, StageState } from '../../../lib/workloadLifecycle'
 import { lookupState, requestedBadge, requestedLabel, REQUESTED_TITLE } from '../stateBadges'
 import StageCard from './StageCard'
-import { JobStatusLine, OperationStatusLine } from './JobProgress'
+import { JobStatusLine, OperationStatusLine, operationFailureText, FailureLine } from './JobProgress'
 import { settleQuery } from '../../../lib/queryState'
 import { useGuardWrite } from '../../../lib/inventoryFreshness'
 
@@ -110,6 +110,8 @@ export default function ProvisionStage({
   const queryClient = useQueryClient()
 
   const [track, setTrack] = useState<Record<string, EntryTrack>>({})
+  // Why the last deploy of an entry did not complete; cleared by the next deploy of it.
+  const [failedDeploys, setFailedDeploys] = useState<Record<string, string>>({})
 
   const functionKeys = workload.functions.map((f) => f.function_key)
   // #344: aggregated through the workload's CURRENT function keys, not
@@ -214,6 +216,7 @@ export default function ProvisionStage({
   const handleDeploy = async (entry: CatalogEntry, reason: string, workloadSlug: string) => {
     guardWrite()
     onJobStart()
+    setFailedDeploys(({ [entry.key]: _gone, ...rest }) => rest)
     const result = await deployMutation.mutateAsync({ key: entry.key, reason, workload: workloadSlug || undefined })
     recordAwxWrite({
       request_id: result.request_id ?? '',
@@ -234,7 +237,12 @@ export default function ProvisionStage({
 
   // A finished deploy is not yet a deployed entry: the inventory has to
   // confirm it. A failed job releases only its own entry.
-  const markDeployOutcome = (key: string, succeeded: boolean) => {
+  const markDeployOutcome = (key: string, failure: string | null) => {
+    const succeeded = failure === null
+    setFailedDeploys((prev) => {
+      const { [key]: _gone, ...rest } = prev
+      return succeeded ? rest : { ...rest, [key]: failure }
+    })
     setAwaitingKeys((prev) => {
       const others = prev.filter((k) => k !== key)
       return succeeded ? [...others, key] : others
@@ -243,7 +251,7 @@ export default function ProvisionStage({
 
   const handleJobComplete = (key: string, jobStatus: string) => {
     setTrack((prev) => ({ ...prev, [key]: EMPTY_TRACK }))
-    markDeployOutcome(key, jobStatus === 'successful')
+    markDeployOutcome(key, jobStatus === 'successful' ? null : jobStatus)
     void queryClient.invalidateQueries({ queryKey: ['media-workloads-grouped'] })
     void queryClient.invalidateQueries({ queryKey: ['catalog'] })
   }
@@ -262,7 +270,7 @@ export default function ProvisionStage({
   // states `error` alone didn't cover).
   const handleOpTerminal = (key: string, operation: Operation) => {
     setTrack((prev) => ({ ...prev, [key]: EMPTY_TRACK }))
-    markDeployOutcome(key, operation.state === 'run_complete')
+    markDeployOutcome(key, operation.state === 'run_complete' ? null : operationFailureText(operation))
     void queryClient.invalidateQueries({ queryKey: ['media-workloads-grouped'] })
     void queryClient.invalidateQueries({ queryKey: ['catalog'] })
   }
@@ -324,8 +332,9 @@ export default function ProvisionStage({
                 }
               }}
               onOpLaunched={(jobId) => setTrack((prev) => ({ ...prev, [entry.key]: { jobId, opId: null } }))}
-              onOpError={() => setTrack((prev) => ({ ...prev, [entry.key]: EMPTY_TRACK }))}
+              onOpError={(operation) => handleOpTerminal(entry.key, operation)}
               awaitingInventory={isAwaitingInventory(entry.key)}
+              failedDeploy={failedDeploys[entry.key]}
               onOpTerminal={(operation) => handleOpTerminal(entry.key, operation)}
               onJobComplete={(status) => handleJobComplete(entry.key, status)}
             />
@@ -383,6 +392,7 @@ function ProvisionEntry({
   onOpTerminal,
   onJobComplete,
   awaitingInventory,
+  failedDeploy,
 }: {
   entry: CatalogEntry
   workloadSlug: string
@@ -396,7 +406,7 @@ function ProvisionEntry({
    *  mutate() call happens to overwrite it. */
   onDismissError: () => void
   onOpLaunched: (jobId: number) => void
-  onOpError: () => void
+  onOpError: (operation: Operation) => void
   /** See ProvisionStage's handleOpTerminal. */
   onOpTerminal: (operation: Operation) => void
   /** `status` is the job's final status. */
@@ -404,6 +414,8 @@ function ProvisionEntry({
   // The deploy job finished but the inventory does not list the entry as
   // active yet, so offering Deploy again would act on a stale record.
   awaitingInventory: boolean
+  /** Why the last deploy did not complete, until the next deploy. */
+  failedDeploy?: string
 }) {
   const [arming, setArming] = useState(false)
   const [workload, setWorkload] = useState(workloadSlug)
@@ -500,6 +512,11 @@ function ProvisionEntry({
         </div>
       )}
 
+      {failedDeploy !== undefined && !inFlight && (
+        <p className="mt-2 text-xs text-red-300">
+          <FailureLine label={<>Deploy of <span className="font-mono">{entry.key}</span></>} failure={failedDeploy} />
+        </p>
+      )}
       {track.opId != null && (
         <div className="mt-2">
           <OperationStatusLine

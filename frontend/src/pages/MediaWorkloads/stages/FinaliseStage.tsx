@@ -20,7 +20,7 @@ import type { CatalogEntry, MediaWorkload, Operation, SwitchSourceResult, UserId
 import type { StageActionId, StageState } from '../../../lib/workloadLifecycle'
 import StageCard from './StageCard'
 import { switchFailureText } from '../switchResultText'
-import { JobStatusLine, OPERATION_LABEL, OperationStatusLine } from './JobProgress'
+import { JobStatusLine, OPERATION_LABEL, OperationStatusLine, operationFailureText, FailureLine } from './JobProgress'
 import { settleQuery } from '../../../lib/queryState'
 import { useGuardWrite } from '../../../lib/inventoryFreshness'
 
@@ -396,7 +396,7 @@ export default function FinaliseStage({
                         [entry.key]: { jobId, opId: null, progressOpId: prev[entry.key]?.progressOpId ?? null },
                       }))
                     }
-                    onOpError={() => setTrack((prev) => ({ ...prev, [entry.key]: EMPTY_TRACK }))}
+                    onOpError={(operation) => handleOpTerminal(entry.key, operation)}
                     onOpTerminal={(operation) => handleOpTerminal(entry.key, operation)}
                     onStatusChange={statusCallbackFor(entry.key)}
                     onJobComplete={(status) => handleJobComplete(entry.key, status)}
@@ -554,8 +554,10 @@ export default function FinaliseStage({
                     // Art. 8, same as purgeReview below: whatever the backend
                     // actually recorded, never a fake success.
                     <p className="text-red-300">
-                      Teardown of <span className="font-mono">{lastOpOutcome.entryKey}</span> did not complete —{' '}
-                      {lastOpOutcome.operation.error ?? lastOpOutcome.operation.l3_outcome ?? lastOpOutcome.operation.state}
+                      <FailureLine
+                        label={<>Teardown of <span className="font-mono">{lastOpOutcome.entryKey}</span></>}
+                        failure={operationFailureText(lastOpOutcome.operation)}
+                      />
                     </p>
                   )}
                 </div>
@@ -652,7 +654,7 @@ function FinaliseEntry({
   teardownError: unknown
   onTeardown: (reason: string) => Promise<void>
   onOpLaunched: (jobId: number) => void
-  onOpError: () => void
+  onOpError: (operation: Operation) => void
   onOpTerminal: (operation: Operation) => void
   onStatusChange: (status: string) => void
   onJobComplete: (status: string) => void
