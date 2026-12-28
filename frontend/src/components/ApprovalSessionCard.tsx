@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { QRCodeSVG } from 'qrcode.react'
 import { APIError } from '../api/client'
 import { useCurrentUser, usePlatformTrust, useStartApprovalSession } from '../api/hooks'
@@ -28,6 +29,28 @@ function useNow(active: boolean): number {
   return now
 }
 
+// The unlock happens on the approval page, so nothing here learns that the store opened.
+// While an unseal session is live, ask for fresh health every 5 s: short enough that the
+// warning clears soon after the unlock, and one small read each time. The query's own 30 s
+// refetch skips a hidden tab, and "Continue on this device" opens another tab. A tab that
+// shows again therefore refetches at once.
+const UNSEAL_POLL_MS = 5000
+
+function useRefreshHealthWhile(active: boolean) {
+  const queryClient = useQueryClient()
+  useEffect(() => {
+    if (!active) return
+    const refresh = () => { void queryClient.invalidateQueries({ queryKey: ['workspace', 'health'] }) }
+    const onVisible = () => { if (document.visibilityState === 'visible') refresh() }
+    const timer = setInterval(refresh, UNSEAL_POLL_MS)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [active, queryClient])
+}
+
 /**
  * Starts a later enrollment or a removal on the approval service and shows the session
  * link as a QR code, the short code, the page's address and the expiry. It renders nothing
@@ -45,6 +68,8 @@ export default function ApprovalSessionCard({ only }: { only?: { entry: Approval
   const [message, setMessage] = useState('')
   const [secondCode, setSecondCode] = useState(false)
   const now = useNow(session !== null)
+  const expired = session !== null && now >= session.expires_at * 1000
+  useRefreshHealthWhile(entry === 'unseal' && session !== null && !expired)
   const pageName = trustFailed ? '' : (trust?.approval_page_name ?? '')
   if (!enabled || !pageName) return null
 
@@ -61,7 +86,6 @@ export default function ApprovalSessionCard({ only }: { only?: { entry: Approval
     }
   }
 
-  const expired = session !== null && now >= session.expires_at * 1000
   const adding = entry === 'enroll'
   const firstLink = session
     ? approvalSessionLink(pageName, session.session, entry ? SCREEN[entry] : 'remove')
