@@ -202,3 +202,44 @@ describe('an operation that ends with an unknown result', () => {
     expect(section.queryByText(/did not complete/)).toBeNull()
   })
 })
+
+describe('moving to another step and back', () => {
+  it('Provision still says the deploy did not complete', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    mockBackend({
+      workload: workload('provision'),
+      lifecycle: 'bootstrapped',
+      writeResult: { job_id: 501, status: 'launched', request_id: 'req-deploy-1' },
+      jobStatus: { job_id: 501, status: 'failed', is_done: true, is_running: false },
+    })
+    renderSetup()
+    await armAndConfirm(await selectStep('Provision'), '▶ Deploy', 'Confirm deploy')
+    await passTwelveSeconds()
+    expect(within(stageSection('Provision')).queryByText(/Deploy of.*did not complete/)).not.toBeNull()
+
+    await selectStep('Plan')
+    await selectStep('Provision')
+
+    expect(within(stageSection('Provision')).queryByText(/Deploy of.*did not complete/)).not.toBeNull()
+  })
+
+  it('Finalise still says the wake failed', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    mockBackend({
+      workload: workload('operate'),
+      lifecycle: 'active',
+      writeResult: { operation_id: 'op-1', status: 'launched', request_id: 'req-teardown-1' },
+      op: { state: 'error', error: 'AWX wake failed' },
+    })
+    renderSetup()
+    await armAndConfirm(await selectStep('Finalise & Review'), '⏏ Teardown', 'Confirm teardown')
+    await passTwelveSeconds()
+    expect(within(stageSection('Finalise & Review')).queryByText(/AWX wake failed/)).not.toBeNull()
+
+    await selectStep('Plan')
+    await selectStep('Finalise & Review')
+
+    expect(within(stageSection('Finalise & Review')).queryByText(/Teardown of.*did not complete/)).not.toBeNull()
+    expect(within(stageSection('Finalise & Review')).queryByText(/AWX wake failed/)).not.toBeNull()
+  })
+})

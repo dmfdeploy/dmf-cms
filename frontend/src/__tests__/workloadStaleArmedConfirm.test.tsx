@@ -280,6 +280,10 @@ describe('armed confirmations while the inventory turns stale (components)', () 
           onJobStart={() => {}}
           user={OPERATOR}
           runningReadout={{ running: 0, total: 0, trustworthy: true }}
+          lastJob={null}
+          setLastJob={() => {}}
+          lastOpOutcome={null}
+          setLastOpOutcome={() => {}}
         />,
         qc,
       )

@@ -24,7 +24,7 @@ import DesignStage from './stages/DesignStage'
 import PlanStage from './stages/PlanStage'
 import ProvisionStage from './stages/ProvisionStage'
 import ConfigureStage from './stages/ConfigureStage'
-import FinaliseStage from './stages/FinaliseStage'
+import FinaliseStage, { type FinaliseLastJob, type FinaliseLastOpOutcome } from './stages/FinaliseStage'
 import { settleQuery } from '../../lib/queryState'
 import PageHeading from '../../components/PageHeading'
 import { usePageTitle } from '../../hooks/usePageTitle'
@@ -484,6 +484,10 @@ function WorkloadWizard({
   const [launching, setLaunching] = useState(false)
   const [switching, setSwitching] = useState(false)
   const [tearingDown, setTearingDown] = useState(false)
+  // Failure records the stages show; held here because only the selected stage is mounted.
+  const [failedDeploys, setFailedDeploys] = useState<Record<string, string>>({})
+  const [lastJob, setLastJob] = useState<FinaliseLastJob | null>(null)
+  const [lastOpOutcome, setLastOpOutcome] = useState<FinaliseLastOpOutcome | null>(null)
   // umbrella #432 §D1: fed by ProvisionStage's own onPromotedActionChange —
   // see FlowStep.tsx's own docstring for the rule this drives (`nextPrimary`
   // below) and ProvisionStage.tsx's comment for why this is `.length > 0`.
@@ -897,6 +901,8 @@ function WorkloadWizard({
         onBusyChange={setLaunching}
         onJobStart={() => startJob('provision')}
         onPromotedActionChange={setProvisionHasPromotedAction}
+        failedDeploys={failedDeploys}
+        setFailedDeploys={setFailedDeploys}
       />
     ),
     configure: (
@@ -923,6 +929,10 @@ function WorkloadWizard({
         // prop's own docstring for why a second subscriber is the bug.
         user={userQuery.data}
         runningReadout={runningReadout}
+        lastJob={lastJob}
+        setLastJob={setLastJob}
+        lastOpOutcome={lastOpOutcome}
+        setLastOpOutcome={setLastOpOutcome}
       />
     ),
   }

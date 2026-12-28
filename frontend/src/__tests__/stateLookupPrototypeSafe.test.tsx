@@ -87,6 +87,8 @@ describe('review finding PR #144: state-map lookups must be own-property, never 
             actions={['deploy']}
             onBusyChange={vi.fn()}
             onJobStart={vi.fn()}
+            failedDeploys={{}}
+            setFailedDeploys={vi.fn()}
           />
         </MemoryRouter>
       </QueryClientProvider>,
