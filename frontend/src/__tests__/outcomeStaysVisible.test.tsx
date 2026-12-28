@@ -243,3 +243,26 @@ describe('moving to another step and back', () => {
     expect(within(stageSection('Finalise & Review')).queryByText(/AWX wake failed/)).not.toBeNull()
   })
 })
+
+describe('a teardown that finished while inventory still says active', () => {
+  it('keeps waiting for the inventory after moving to another step and back', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    mockBackend({
+      workload: workload('operate'),
+      lifecycle: 'active',
+      writeResult: { operation_id: 'op-1', status: 'launched', request_id: 'req-teardown-1' },
+      op: { state: 'run_complete', error: null },
+    })
+    renderSetup()
+    await armAndConfirm(await selectStep('Finalise & Review'), '⏏ Teardown', 'Confirm teardown')
+    await passTwelveSeconds()
+    expect(within(stageSection('Finalise & Review')).queryByText(/Waiting for the inventory to confirm/)).not.toBeNull()
+
+    await selectStep('Plan')
+    await selectStep('Finalise & Review')
+
+    const section = within(stageSection('Finalise & Review'))
+    expect(section.queryByText(/Waiting for the inventory to confirm/)).not.toBeNull()
+    expect(section.queryByText(/Teardown of.*completed/)).toBeNull()
+  })
+})

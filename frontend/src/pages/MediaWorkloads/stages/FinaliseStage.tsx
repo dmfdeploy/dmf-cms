@@ -98,6 +98,8 @@ export default function FinaliseStage({
   setLastJob,
   lastOpOutcome,
   setLastOpOutcome,
+  awaitingKeys,
+  setAwaitingKeys,
 }: {
   workload: MediaWorkload
   state: StageState
@@ -140,13 +142,14 @@ export default function FinaliseStage({
   setLastJob: Dispatch<SetStateAction<FinaliseLastJob | null>>
   lastOpOutcome: FinaliseLastOpOutcome | null
   setLastOpOutcome: Dispatch<SetStateAction<FinaliseLastOpOutcome | null>>
+  /** Entries awaiting inventory confirmation; held with the outcome so both outlive this step. */
+  awaitingKeys: string[]
+  setAwaitingKeys: Dispatch<SetStateAction<string[]>>
 }) {
   // `awaitingKeys` are the entries whose teardown job finished but whose
   // inventory record may still read `active`: while any does, the catalog is
   // polled (see useCatalog). Each key is tracked on its own, so a later
-  // teardown of another entry never releases it. It is component state on
-  // purpose, so a remount starts from the catalog alone.
-  const [awaitingKeys, setAwaitingKeys] = useState<string[]>([])
+  // teardown of another entry never releases it. The parent holds it.
   // `catalogFailed` threaded into
   // the absence claim below — see ProvisionStage.tsx's identical fix for
   // the full reasoning (same shared PlanStage/CreateWorkload precedent).

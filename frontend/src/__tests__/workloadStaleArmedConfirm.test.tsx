@@ -284,6 +284,8 @@ describe('armed confirmations while the inventory turns stale (components)', () 
           setLastJob={() => {}}
           lastOpOutcome={null}
           setLastOpOutcome={() => {}}
+          awaitingKeys={[]}
+          setAwaitingKeys={() => {}}
         />,
         qc,
       )
