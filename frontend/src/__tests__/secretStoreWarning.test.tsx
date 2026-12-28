@@ -29,7 +29,7 @@ function reply(body: unknown, status = 200) {
 
 function renderCore(name: string, user: object = USER, start: () => Response = () => reply(SESSION)) {
   const health = { configured: true, reachable: true, reason: '', watchdog_firing: true, alerts: [alert(name)] }
-  const state = { health }
+  const state = { health, gate: null as Promise<void> | null, healthReads: 0 }
   const posts: string[] = []
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
@@ -39,6 +39,8 @@ function renderCore(name: string, user: object = USER, start: () => Response = (
       posts.push(String(init?.body))
       return start()
     }
+    state.healthReads += 1
+    if (state.gate) await state.gate
     return reply(state.health)
   }))
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -81,6 +83,29 @@ describe('secret store alerts', () => {
     expect(screen.getByText('The secret store is locked.')).toBeTruthy()
     await waitFor(() => expect(screen.queryByText('The secret store is locked.')).toBeNull(), { timeout: 7000 })
   }, 10000)
+
+  it('lets a slow health reply finish instead of cancelling it at the next poll', async () => {
+    // Catches a poll that discards the reply still on its way and starts another, so the
+    // warning stays up for as long as the reply takes more than one interval.
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      const posts = renderCore('SecretStoreSealed')
+      fireEvent.click(await screen.findByRole('button', { name: 'Unlock with passkey' }))
+      await screen.findByTestId('approval-code')
+      let release = () => {}
+      posts.state.gate = new Promise<void>((resolve) => { release = resolve })
+      posts.state.health = { ...posts.state.health, alerts: [] }
+      const before = posts.state.healthReads
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(posts.state.healthReads).toBe(before + 1)
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(posts.state.healthReads).toBe(before + 1)
+      release()
+      await waitFor(() => expect(screen.queryByText('The secret store is locked.')).toBeNull())
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 
   it.each([
     ['the role is below admin', { ...USER, role: 'operator' }],
