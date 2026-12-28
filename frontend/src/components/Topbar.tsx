@@ -4,6 +4,7 @@ import { useAuthStore } from '../store/auth'
 import { useTopbarMessageStore } from '../store/topbarMessage'
 import { useHeaderSlotContent, useShowHeaderSlotRow, deriveWorkloadSlugFromPath } from '../store/headerSlot'
 import { useSetViewAs, useClearViewAs, useFacilityDetail, useMediaWorkloadsGrouped } from '../api/hooks'
+import ActionOutcome, { type Outcome } from './ActionOutcome'
 import NotificationBell from './NotificationBell'
 import SandboxBanner from './SandboxBanner'
 import LifecycleStrip, { LifecycleStripPlaceholder } from '../pages/MediaWorkloads/LifecycleStrip'
@@ -121,6 +122,7 @@ function getInitials(name: string): string {
   return name.slice(0, 2).toUpperCase()
 }
 
+const RESET_LABEL = 'Reset'
 const VIEW_AS_ROLES = ['viewer', 'operator', 'engineer'] as const
 
 export default function Topbar() {
@@ -129,6 +131,7 @@ export default function Topbar() {
   const menuRef = useRef<HTMLDivElement>(null)
   const setViewAs = useSetViewAs()
   const clearViewAs = useClearViewAs()
+  const [outcome, setOutcome] = useState<Outcome | null>(null)
   const { pathname } = useLocation()
   const { crumbs } = useBreadcrumbTrail(pathname)
   const transientMessage = useTopbarMessageStore((s) => s.message)
@@ -290,6 +293,7 @@ export default function Topbar() {
         >
           {transientMessage?.text ?? ''}
         </div>
+        {outcome && <ActionOutcome outcome={outcome} onDismiss={() => setOutcome(null)} />}
 
         {/* Right side: view-as chip, notifications, avatar */}
         <div className="flex items-center gap-5">
@@ -298,10 +302,13 @@ export default function Topbar() {
             <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-amber-900/40 text-amber-300 border border-amber-700/40">
               Viewing as {user.role}
               <button
-                onClick={() => clearViewAs.mutate()}
+                onClick={() => {
+                  setOutcome(null)
+                  clearViewAs.mutate(undefined, { onError: (error) => setOutcome({ label: RESET_LABEL, error }) })
+                }}
                 className="underline hover:no-underline cursor-pointer"
               >
-                Reset
+                {RESET_LABEL}
               </button>
             </span>
           )}
@@ -347,7 +354,11 @@ export default function Topbar() {
                     {VIEW_AS_ROLES.map((r) => (
                       <button
                         key={r}
-                        onClick={() => { setViewAs.mutate(r); setMenuOpen(false) }}
+                        onClick={() => {
+                          setOutcome(null)
+                          setViewAs.mutate(r, { onError: (error) => setOutcome({ label: `View as ${r}`, error }) })
+                          setMenuOpen(false)
+                        }}
                         className={`w-full text-left block px-4 py-2 text-sm transition-colors cursor-pointer ${
                           user.view_as_active && user.role === r
                             ? 'bg-amber-900/30 text-amber-300'

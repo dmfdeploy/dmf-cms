@@ -12,6 +12,7 @@ import {
 } from '../../../api/hooks'
 import { useActivityStore } from '../../../store/activity'
 import ReasonConfirm from '../../../components/ReasonConfirm'
+import ActionOutcome, { type Outcome } from '../../../components/ActionOutcome'
 import AutomationInProgressNotice, {
   type AutomationRunningReadout,
 } from '../../../components/AutomationInProgressNotice'
@@ -78,6 +79,7 @@ const EMPTY_TRACK: EntryTrack = { jobId: null, opId: null, progressOpId: null }
 // union here. (The OTHER thing useOperationStatus stops polling at — a
 // plain 'launch' operation reaching 'launched' — does not apply to a
 // finalise-purge operation, whose action is never 'launch'.)
+const PURGE_LABEL = 'Delete permanently'
 const PURGE_TERMINAL_STATES: Operation['state'][] = [..._WATCHED_TERMINAL_STATES, 'error']
 
 export default function FinaliseStage({
@@ -161,6 +163,7 @@ export default function FinaliseStage({
   const [lastOpOutcome, setLastOpOutcome] = useState<{ entryKey: string; operation: Operation } | null>(null)
 
   const [purgeArming, setPurgeArming] = useState(false)
+  const [purgeOutcome, setPurgeOutcome] = useState<Outcome | null>(null)
   const [purgeConfirmText, setPurgeConfirmText] = useState('')
   const [purgeOpId, setPurgeOpId] = useState<string | null>(null)
   const [purgeReview, setPurgeReview] = useState<Operation | null>(null)
@@ -334,6 +337,7 @@ export default function FinaliseStage({
       return
     }
     onJobStart()
+    setPurgeOutcome(null)
     try {
       const result = await purgeMutation.mutateAsync({ slug: workload.slug, confirm: purgeConfirmText, reason })
       recordAwxWrite({
@@ -349,7 +353,7 @@ export default function FinaliseStage({
       setPurgeArming(false)
       setPurgeConfirmText('')
     } catch (e) {
-      console.error('Delete permanently failed:', e)
+      setPurgeOutcome({ label: PURGE_LABEL, error: e })
     }
   }
 
@@ -405,7 +409,9 @@ export default function FinaliseStage({
         </div>
 
         <div className="border-t border-white/5 pt-3">
-          <h3 className="text-xs uppercase tracking-wide text-muted">Delete permanently</h3>
+          <h3 className="text-xs uppercase tracking-wide text-muted">{PURGE_LABEL}</h3>
+          {/* While the form is open, ReasonConfirm shows the same failure itself. */}
+          {purgeOutcome && !purgeArming && <ActionOutcome outcome={purgeOutcome} onDismiss={() => setPurgeOutcome(null)} />}
           {purgeOpId != null ? (
             <div className="mt-2 text-xs">
               <p className="text-muted">
@@ -466,7 +472,7 @@ export default function FinaliseStage({
                 variant="danger"
                 title={`Delete ${workload.name} permanently?`}
                 description="Removes this workload's residual catalog records from the source of truth via the finalise-purge automation. The entry stops existing — there is no rollback."
-                confirmLabel="Delete permanently"
+                confirmLabel={PURGE_LABEL}
                 pendingLabel="Deleting…"
                 pending={purgeMutation.isPending}
                 error={purgeMutation.isError ? purgeMutation.error : undefined}
@@ -496,7 +502,7 @@ export default function FinaliseStage({
             // real white icon on this button, not a second colour to manage.
             <button className="btn btn-danger btn-sm mt-2 inline-flex items-center gap-1.5" onClick={() => setPurgeArming(true)}>
               <Trash2 className="h-4 w-4" aria-hidden="true" />
-              Delete permanently
+              {PURGE_LABEL}
             </button>
           ) : (
             <p className="mt-1 text-muted">

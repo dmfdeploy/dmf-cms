@@ -6,6 +6,7 @@ import type { AdminUser, PasskeyInvitationResponse } from '@/api/types'
 import { settleQuery } from '@/lib/queryState'
 import { Input } from '@/components/FormField'
 import PageHeading from '@/components/PageHeading'
+import ActionOutcome, { type Outcome } from '@/components/ActionOutcome'
 import { usePageTitle } from '@/hooks/usePageTitle'
 
 // A single Users table body. The People / Machine-identities split (ADR-0028
@@ -99,6 +100,8 @@ function UsersTable({ users, isLoading, failed, emptyLabel }: {
   )
 }
 
+const INVITE_LABEL = 'Invite new user'
+
 export default function Admin() {
   usePageTitle('Admin')
   // isError on all three — see
@@ -111,6 +114,7 @@ export default function Admin() {
   const groups = settleQuery(useAdminGroups())
   const health = settleQuery(useAdminHealth())
   const inviteMutation = useCreatePasskeyInvitation()
+  const [inviteOutcome, setInviteOutcome] = useState<Outcome | null>(null)
   const [showQR, setShowQR] = useState(false)
   const [inviteResult, setInviteResult] = useState<PasskeyInvitationResponse | null>(null)
 
@@ -121,12 +125,13 @@ export default function Admin() {
   const machineUsers = allUsers.filter((u) => u.user_type === 'machine')
 
   const handleInviteClick = async () => {
+    setInviteOutcome(null)
     try {
       const result = await inviteMutation.mutateAsync()
       setInviteResult(result)
       setShowQR(true)
     } catch (error) {
-      console.error('Failed to create invitation:', error)
+      setInviteOutcome({ label: INVITE_LABEL, error })
     }
   }
 
@@ -189,9 +194,15 @@ export default function Admin() {
             disabled={inviteMutation.isPending}
             className="btn btn-primary btn-sm"
           >
-            {inviteMutation.isPending ? '...' : '+ Invite new user'}
+            {inviteMutation.isPending ? '...' : `+ ${INVITE_LABEL}`}
           </button>
         </div>
+
+        {inviteOutcome && (
+          <div className="px-6 pb-3">
+            <ActionOutcome outcome={inviteOutcome} onDismiss={() => setInviteOutcome(null)} />
+          </div>
+        )}
 
         {showQR && inviteResult && (
           <div className="bg-panel/30 border-b border-panel p-4">
