@@ -91,3 +91,23 @@ describe('History lane with a stored record of an action this version does not r
     expect(screen.queryByText(/Desired state recorded/)).toBeNull()
   })
 })
+
+describe('History lane note about the browser record', () => {
+  it('says who sees the stored records without claiming no other operator does', async () => {
+    useActivityStore.setState({ records: [LAUNCH_RECORD] })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <HistoryLane />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    await screen.findByText('Requested workflow launch: nightly-sync')
+    const note = screen.getByText(/Not a facility record/)
+    const text = (note.textContent ?? '').replace(/\s+/g, ' ')
+    expect(text).toContain('Anyone who signs in with this browser profile sees these, and no other browser does.')
+    expect(text).not.toContain('No other operator')
+  })
+})
