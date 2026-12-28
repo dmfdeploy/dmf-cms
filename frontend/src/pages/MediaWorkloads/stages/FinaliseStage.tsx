@@ -527,7 +527,7 @@ export default function FinaliseStage({
               {purgeBusy ? 'A delete is in progress.' : 'A teardown is in progress.'}
             </p>
           ) : !lastJob && !lastSwitchResult && !purgeReview && !lastOpOutcome ? (
-            <p className="mt-1 text-muted">Actions started from this step appear here.</p>
+            <p className="mt-1 text-muted">No actions from this step to show.</p>
           ) : (
             <div className="mt-1 space-y-2">
               {lastJob && (
