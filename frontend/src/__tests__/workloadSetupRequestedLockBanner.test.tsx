@@ -219,14 +219,14 @@ describe('dmfdeploy#416: the requested-lock reason reaches the operator (the "is
     }
     function railFinaliseNotLocked(): void {
       const chipEl = within(rail()).getByRole('button', { name: 'Finalise & Review' })
-      expect(within(chipEl).queryByText(/nothing to tear down/)).toBeNull()
+      expect(within(chipEl).queryByText(/not available in the current workload state/)).toBeNull()
     }
 
     // Sanity, at the settled baseline: the hash-requested step is the one
     // mounted, in its OPEN branch (not locked), and the rail's own chip
     // agrees (its description does not name the lock reason).
     expect(finalisePanel().getAttribute('data-step-state')).toBe('open')
-    expect(within(finalisePanel()).queryByText(/nothing to tear down/)).toBeNull()
+    expect(within(finalisePanel()).queryByText(/not available in the current workload state/)).toBeNull()
     railFinaliseNotLocked()
 
     // Drive the identical react-query state transition production's real
@@ -252,7 +252,7 @@ describe('dmfdeploy#416: the requested-lock reason reaches the operator (the "is
     // assertion is scoped to the WRAPPER's branch, not the stage's own
     // action visibility.)
     expect(finalisePanel().getAttribute('data-step-state')).toBe('open')
-    expect(within(finalisePanel()).queryByText(/nothing to tear down/)).toBeNull()
+    expect(within(finalisePanel()).queryByText(/not available in the current workload state/)).toBeNull()
 
     releaseGrouped()
     await waitFor(() =>
@@ -289,9 +289,8 @@ describe('dmfdeploy#416: the requested-lock reason reaches the operator (the "is
     // The exact reason the banner used to carry now renders as Configure's
     // own body (FlowStep.tsx's locked branch, P5) — same text, one home
     // instead of two.
-    expect(within(panel).getByText(
-      'Nothing is running for this workload yet, so there is no source to select. This step opens once Provision has deployed it.',
-    )).toBeTruthy()
+    expect(within(panel).getByText('This step is not available in the current workload state.')).toBeTruthy()
+    expect(within(panel).queryByText(/Nothing is running/)).toBeNull()
     // Defense-in-depth, not independent proof: this file's mkFetch returns
     // an empty catalog and an empty body for any topology read, so
     // ConfigureStage would decline to render "Switch source" on its own

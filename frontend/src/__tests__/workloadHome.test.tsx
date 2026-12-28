@@ -928,7 +928,7 @@ describe('FIX ROUND P2-3: the rail agrees with WorkloadSetup for a purge-eligibl
     // discriminator is the key's own stated description (P3): it must NOT
     // read as locked.
     expect(
-      within(finaliseChip).queryByText(/nothing to tear down/),
+      within(finaliseChip).queryByText(/not available in the current workload state/),
       'Finalise & Review must not read as locked, same as WorkloadSetup reads this workload',
     ).toBeNull()
   })
@@ -956,7 +956,7 @@ describe('FIX ROUND P2-3: the rail agrees with WorkloadSetup for a purge-eligibl
     // offer, and it is the same fact an assistive-tech user actually hears.
     const strip = await screen.findByRole('navigation', { name: 'Media workload lifecycle' })
     const finaliseChip = within(strip).getByRole('button', { name: 'Finalise & Review' })
-    expect(within(finaliseChip).getByText(/nothing to tear down/)).toBeTruthy()
+    expect(within(finaliseChip).getByText(/not available in the current workload state/)).toBeTruthy()
     // WorkloadHome mounts no wizard step of its own — there is no
     // stage-local subtree to additionally scope into the way
     // workloadSetup.test.tsx's `expectFinaliseWithheld` does, so page-wide

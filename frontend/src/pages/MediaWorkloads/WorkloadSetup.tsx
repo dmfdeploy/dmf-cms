@@ -122,16 +122,15 @@ const STEP_LABEL: Record<FlowStepId, string> = {
  *
  * Design, Plan and Provision can only lock when the backend could not place
  * the workload at all, because nothing earlier gates them; their reason says
- * so rather than pretending to a predecessor that did not run.
+ * so. Configure and Finalise lock for more than one cause, so their reason
+ * names none of them.
  */
 export const LOCKED_REASON: Record<FlowStepId, string> = {
   design: 'This step opens once the workload can be read again.',
   plan: 'This step opens once the workload can be read again.',
   provision: 'This step opens once the workload can be read again.',
-  configure:
-    'Nothing is running for this workload yet, so there is no source to select. This step opens once Provision has deployed it.',
-  finalise:
-    'Nothing is running for this workload yet, so there is nothing to tear down. This step opens once Provision has deployed it.',
+  configure: 'This step is not available in the current workload state.',
+  finalise: 'This step is not available in the current workload state.',
 }
 
 /**
