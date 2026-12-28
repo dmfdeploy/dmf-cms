@@ -181,6 +181,10 @@ interface JobServer {
   projectUpdateFailed?: boolean
   // Set to end the operation without handing off to a job.
   opEndsWithoutJob?: string
+  // Set to end the operation at `run_failed` that still carries its job id,
+  // never reported as `launched`.
+  opFailedWithJob?: boolean
+  jobReadFails?: boolean
   catalogReads: number
   jobReads: number
 }
@@ -213,12 +217,14 @@ function stubJobPathServer(initial: Partial<JobServer> = {}): JobServer {
         return json({ ...operation('waking'), job_id: null, request_id: 'req-inv' })
       }
       if (url.endsWith('/api/operations/op-inv')) {
+        if (server.opFailedWithJob) return json({ ...operation('run_failed'), job_id: 7001 })
         return server.opEndsWithoutJob
           ? json({ ...operation(server.opEndsWithoutJob), job_id: null })
           : json({ ...operation('launched'), job_id: 7001 })
       }
       if (url.match(/\/api\/catalog\/crosspoint\/status\/7001$/)) {
         server.jobReads += 1
+        if (server.jobReadFails) return json({ detail: 'down' }, 500)
         return json({
           job_id: 7001, status: server.jobStatus, is_done: server.jobDone,
           is_running: !server.jobDone, project_update_failed: server.projectUpdateFailed,
@@ -470,6 +476,32 @@ describe('Finalise & Review: the launched -> job-id path confirms against the in
 
     await within(finalise).findByRole('button', { name: /Teardown/ }, { timeout: 15_000 })
     expect(finalise.textContent).toMatch(AUTOMATION_UPDATE_LINE)
+  }, 40_000)
+
+  it('T7g: a teardown operation that fails with a job id, never seen as launched, still shows the automation line', async () => {
+    stubJobPathServer({ opFailedWithJob: true, jobStatus: 'failed', jobDone: true, projectUpdateFailed: true })
+    const { finalise } = await mountFinalise(newQueryClient())
+    armAndConfirmTeardown(finalise)
+
+    await waitFor(() => expect(finalise.textContent).toMatch(AUTOMATION_UPDATE_LINE), { timeout: 15_000 })
+    expect(finalise.textContent).toMatch(/Teardown of crosspoint/)
+  }, 40_000)
+
+  it('T7h: when that job status cannot be read, only the generic failure shows', async () => {
+    const server = stubJobPathServer({ opFailedWithJob: true, jobReadFails: true })
+    // Production default: main.tsx retries a failed query once.
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } })
+    const { finalise } = await mountFinalise(queryClient)
+    armAndConfirmTeardown(finalise)
+
+    await waitFor(() => expect(server.jobReads).toBe(1), { timeout: 15_000 })
+    await within(finalise).findByRole('button', { name: /Teardown/ }, { timeout: 15_000 })
+    // Wait past the default retry delay (1 s); a retried read would land here.
+    await new Promise((resolve) => setTimeout(resolve, 2500))
+    expect(server.jobReads).toBe(1)
+    expect(finalise.textContent).toMatch(/Teardown of crosspoint/)
+    expect(finalise.textContent).not.toMatch(AUTOMATION_UPDATE_LINE)
+    expect(finalise.textContent).not.toMatch(/(could not|couldn.t|unable to|cannot) (read|load|fetch)|read error/i)
   }, 40_000)
 
   it('T7f: a job that is not failed shows no automation line even when the flag is set', async () => {

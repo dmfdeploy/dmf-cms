@@ -454,10 +454,16 @@ export function useTeardownCatalog() {
   })
 }
 
-export function useCatalogJobStatus(key: string, jobId: number | null) {
-  return useQuery({
+export function catalogJobStatusQuery(key: string, jobId: number | null) {
+  return {
     queryKey: ['catalog-job', key, jobId],
     queryFn: () => apiCall<CatalogJobStatus>(`/api/catalog/${key}/status/${jobId}`),
+  }
+}
+
+export function useCatalogJobStatus(key: string, jobId: number | null) {
+  return useQuery({
+    ...catalogJobStatusQuery(key, jobId),
     enabled: jobId !== null,
     // Same reasoning as useOperationStatus: a teardown outlasts the time an
     // operator stays on the tab, so the poll keeps running while it is hidden,
