@@ -130,8 +130,8 @@ export default function HistoryLane() {
               and only for what the facility activity above doesn&apos;t
               carry: permanently deleting a workload and launching a workflow
               directly (the two exclusions disclosed above, for the same
-              reasons). No other operator, and no other browser of your own,
-              sees these.
+              reasons). Anyone who signs in with this browser profile sees
+              these, and no other browser does.
             </p>
           </details>
         </div>
