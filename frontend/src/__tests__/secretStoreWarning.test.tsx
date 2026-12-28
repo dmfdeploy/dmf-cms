@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 vi.mock('qrcode.react', () => ({
@@ -29,6 +29,7 @@ function reply(body: unknown, status = 200) {
 
 function renderCore(name: string, user: object = USER, start: () => Response = () => reply(SESSION)) {
   const health = { configured: true, reachable: true, reason: '', watchdog_firing: true, alerts: [alert(name)] }
+  const state = { health }
   const posts: string[] = []
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
@@ -38,7 +39,7 @@ function renderCore(name: string, user: object = USER, start: () => Response = (
       posts.push(String(init?.body))
       return start()
     }
-    return reply(health)
+    return reply(state.health)
   }))
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
@@ -46,7 +47,7 @@ function renderCore(name: string, user: object = USER, start: () => Response = (
       <MemoryRouter><HealthCore /></MemoryRouter>
     </QueryClientProvider>,
   )
-  return posts
+  return Object.assign(posts, { state })
 }
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
@@ -69,6 +70,17 @@ describe('secret store alerts', () => {
     expect(posts.map((body) => JSON.parse(body))).toEqual([{ entry: 'unseal' }])
     expect(screen.getByTestId('qr').getAttribute('data-value')).toBe('https://dmf-ab12.local/#SESSIONID123.unseal')
   })
+
+  it('clears the warning after the unlock without a reload', async () => {
+    // Catches a card that starts the session and never asks again whether the store opened.
+    const posts = renderCore('SecretStoreSealed')
+    fireEvent.click(await screen.findByRole('button', { name: 'Unlock with passkey' }))
+    await screen.findByTestId('approval-code')
+    expect(posts).toHaveLength(1)
+    posts.state.health = { ...posts.state.health, alerts: [] }
+    expect(screen.getByText('The secret store is locked.')).toBeTruthy()
+    await waitFor(() => expect(screen.queryByText('The secret store is locked.')).toBeNull(), { timeout: 7000 })
+  }, 10000)
 
   it.each([
     ['the role is below admin', { ...USER, role: 'operator' }],
