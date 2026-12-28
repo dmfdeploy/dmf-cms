@@ -488,6 +488,7 @@ function WorkloadWizard({
   const [failedDeploys, setFailedDeploys] = useState<Record<string, string>>({})
   const [lastJob, setLastJob] = useState<FinaliseLastJob | null>(null)
   const [lastOpOutcome, setLastOpOutcome] = useState<FinaliseLastOpOutcome | null>(null)
+  const [awaitingTeardownKeys, setAwaitingTeardownKeys] = useState<string[]>([])
   // umbrella #432 §D1: fed by ProvisionStage's own onPromotedActionChange —
   // see FlowStep.tsx's own docstring for the rule this drives (`nextPrimary`
   // below) and ProvisionStage.tsx's comment for why this is `.length > 0`.
@@ -933,6 +934,8 @@ function WorkloadWizard({
         setLastJob={setLastJob}
         lastOpOutcome={lastOpOutcome}
         setLastOpOutcome={setLastOpOutcome}
+        awaitingKeys={awaitingTeardownKeys}
+        setAwaitingKeys={setAwaitingTeardownKeys}
       />
     ),
   }
