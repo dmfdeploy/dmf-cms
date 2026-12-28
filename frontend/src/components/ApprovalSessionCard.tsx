@@ -85,7 +85,9 @@ export default function ApprovalSessionCard({ only }: { only?: { entry: Approval
       setSession(await start.mutateAsync(next))
       setEntry(next)
     } catch (err: unknown) {
-      setMessage(err instanceof APIError && err.status !== 404 ? err.message : FAILED)
+      setMessage(err instanceof APIError && err.status !== 404 && err.kind !== 'network' && err.kind !== 'timeout'
+          ? err.message
+          : FAILED)
     }
   }
 

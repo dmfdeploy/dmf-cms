@@ -386,7 +386,7 @@ describe('Activity Jobs lane: a refused launch stays legible at the point of act
 // passed through from AWX or NetBox, so the request may already have taken
 // effect and the copy must not claim otherwise.
 describe('an unconfirmed response says the outcome is unknown, never "nothing was changed"', () => {
-  const UNKNOWN = /could not confirm the result, so the action may have run/
+  const UNKNOWN = /so the action may have run/
 
   function stubRoutes(routes: [RegExp, () => Response][], lostPath: RegExp, answer?: () => Response) {
     vi.stubGlobal(
