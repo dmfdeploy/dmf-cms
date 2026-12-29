@@ -582,3 +582,44 @@ describe('lkirc P2 (dmfdeploy/dmf-cms#140, 2026-09-04): an untrustworthy reason 
     expect(screen.queryByText(/Facility history could not be loaded/)).toBeNull()
   })
 })
+
+describe('acknowledge events carry a heading', () => {
+  function acknowledgeResponse(state: 'succeeded' | 'unknown' | 'failed'): AuditEventsResponse {
+    return {
+      ...FAILED_DEPLOY_RESPONSE,
+      events: [
+        {
+          ...FAILED_DEPLOY_RESPONSE.events[0],
+          request_id: `rid-ack-${state}`,
+          class: 'acknowledge',
+          action: 'acknowledge',
+          target: 'op-42',
+          workload: null,
+          outcome: { ...FAILED_DEPLOY_RESPONSE.events[0].outcome, state },
+        },
+      ],
+    }
+  }
+
+  it('titles a succeeded acknowledgement with the operation id', async () => {
+    mkFetch(acknowledgeResponse('succeeded'))
+    renderHistory()
+    expect(await screen.findByText('Operation op-42 acknowledged')).toBeTruthy()
+  })
+
+  it('titles an unknown acknowledgement with the operation id', async () => {
+    mkFetch(acknowledgeResponse('unknown'))
+    renderHistory()
+    expect(
+      await screen.findByText('Acknowledgement outcome unknown for operation op-42'),
+    ).toBeTruthy()
+  })
+
+  it('titles a failed acknowledgement with the operation id', async () => {
+    mkFetch(acknowledgeResponse('failed'))
+    renderHistory()
+    expect(
+      await screen.findByText('Acknowledgement request for operation op-42 was not completed'),
+    ).toBeTruthy()
+  })
+})
