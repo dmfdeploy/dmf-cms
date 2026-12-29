@@ -32,8 +32,8 @@ from dmf_cms.settings import AWXAutoscaleSettings, AWXSettings, L3Settings, Medi
 # Fixtures reused from the suites that already drive these routes.
 from test_finalise_purge_endpoint import SLUG as PURGE_SLUG
 from test_finalise_purge_endpoint import _TENANT_A
-from test_finalise_purge_endpoint import awx_spy as purge_awx_spy  # noqa: F401
-from test_rollback_command import RUN_ID, awx_spy  # noqa: F401
+from test_finalise_purge_endpoint import awx_spy as purge_awx_spy
+from test_rollback_command import RUN_ID, awx_spy
 
 # The deploy route reads the inventory first; these tests are about what follows.
 pytestmark = pytest.mark.usefixtures("inventory_already_read")
@@ -161,7 +161,7 @@ def _now(client, op):
     return client.app.state.operations.get(op.operation_id)
 
 
-def _assert_refused(client, audit, resp, *, status, error, op, outcome):
+def _assert_refused(client, audit, resp, *, status, error, op, outcome):  # noqa: PLR0913
     """One refusal, checked end to end; ``outcome`` None means no audit line."""
     before = op.to_dict() if op is not None else None
     body = resp.json()
@@ -663,8 +663,8 @@ def _deploy(client):
 
 @pytest.mark.parametrize(("autoscale", "dispatched"), [(True, 202), (False, 200)])
 @pytest.mark.parametrize("route", [_teardown, _deploy], ids=["row-10-teardown", "row-11-deploy"])
-def test_rows_10_11_an_acknowledged_operation_no_longer_blocks_teardown_or_deploy(
-    awx_spy, awx, audit, route, autoscale, dispatched  # noqa: F811
+def test_rows_10_11_an_acknowledged_operation_no_longer_blocks_teardown_or_deploy(  # noqa: PLR0913
+    awx_spy, awx, audit, route, autoscale, dispatched
 ):
     with _console(autoscale=autoscale) as client:
         op = _dirty(client)
@@ -679,11 +679,11 @@ def test_rows_10_11_an_acknowledged_operation_no_longer_blocks_teardown_or_deplo
     assert [line["outcome"] for line in audit()] == [f"acknowledged:{OperationState.FAILED_ROLLBACK_REQUIRED.value}"]
 
 
-def test_row_12_an_acknowledged_operation_no_longer_blocks_the_purge(monkeypatch, purge_awx_spy, awx):  # noqa: F811
+def test_row_12_an_acknowledged_operation_no_longer_blocks_the_purge(monkeypatch, purge_awx_spy, awx):
     monkeypatch.setattr(
         media_workloads, "resolve_purge_target", lambda *a, **k: {"members": [], "tag_present": True},
     )
-    purge = lambda client: client.post(f"/api/media-workloads/{PURGE_SLUG}/purge", json={"reason": "x", "confirm": PURGE_SLUG})  # noqa: E731
+    purge = lambda client: client.post(f"/api/media-workloads/{PURGE_SLUG}/purge", json={"reason": "x", "confirm": PURGE_SLUG})
     with _console(ADMIN, autoscale=True) as client:
         op = _dirty(client)
         first = purge(client)
@@ -693,7 +693,7 @@ def test_row_12_an_acknowledged_operation_no_longer_blocks_the_purge(monkeypatch
         assert purge(client).status_code == 202
 
 
-def test_row_13_two_dirty_operations_each_need_their_own_acknowledge(awx_spy, awx):  # noqa: F811
+def test_row_13_two_dirty_operations_each_need_their_own_acknowledge(awx_spy, awx):
     with _console(autoscale=True) as client:
         a = _dirty(client, OperationState.FAILED_ROLLBACK_REQUIRED, target="key-a")
         b = _dirty(client, OperationState.RUN_STATUS_UNKNOWN, target="key-b")
@@ -711,7 +711,7 @@ def test_row_13_two_dirty_operations_each_need_their_own_acknowledge(awx_spy, aw
         assert _teardown(client).status_code == 202
 
 
-def test_row_19_a_rollback_is_not_blocked_by_an_acknowledged_deploy_of_its_run(awx_spy, awx):  # noqa: F811
+def test_row_19_a_rollback_is_not_blocked_by_an_acknowledged_deploy_of_its_run(awx_spy, awx):
     with _console(autoscale=True) as client:
         ops = client.app.state.operations
         op = ops.create("deploy", "mxl-videotestsrc", request_id=RUN_ID)
@@ -742,7 +742,9 @@ def _rollback(client):
         (OperationState.RUNNING, T2, None),
     ],
 )
-def test_rows_20_21_the_facility_busy_body_carries_the_sentence(awx_spy, route, autoscale, state, message, detail):  # noqa: F811
+def test_rows_20_21_the_facility_busy_body_carries_the_sentence(  # noqa: PLR0913
+    awx_spy, route, autoscale, state, message, detail
+):
     with _console(OPERATOR, autoscale=autoscale) as client:
         op = _dirty(client, state, target="some-other-key")
         resp = route(client)
@@ -762,7 +764,7 @@ def test_rows_20_21_the_facility_busy_body_carries_the_sentence(awx_spy, route, 
     [(OperationState.RUN_STATUS_UNKNOWN, T1, T1D), (OperationState.RUNNING, T2, None)],
 )
 def test_row_22_a_purge_that_may_see_the_blocker_gets_the_blocker_sentence(
-    monkeypatch, purge_awx_spy, state, message, detail  # noqa: F811
+    monkeypatch, purge_awx_spy, state, message, detail
 ):
     monkeypatch.setattr(
         media_workloads, "resolve_purge_target", lambda *a, **k: {"members": [], "tag_present": True},
@@ -782,7 +784,7 @@ def test_row_22_a_purge_that_may_see_the_blocker_gets_the_blocker_sentence(
 
 
 @pytest.mark.parametrize("state", [OperationState.RUN_STATUS_UNKNOWN, OperationState.RUNNING])
-def test_row_22_a_purge_that_may_not_see_the_blocker_gets_the_neutral_sentence(monkeypatch, purge_awx_spy, state):  # noqa: F811
+def test_row_22_a_purge_that_may_not_see_the_blocker_gets_the_neutral_sentence(monkeypatch, purge_awx_spy, state):
     monkeypatch.setattr(
         media_workloads, "resolve_purge_target", lambda *a, **k: {"members": [], "tag_present": True},
     )
