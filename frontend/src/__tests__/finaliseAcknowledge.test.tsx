@@ -6,7 +6,7 @@
  * reads as acknowledged, not as a failed teardown.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import WorkloadSetup from '../pages/MediaWorkloads/WorkloadSetup'
@@ -152,8 +152,11 @@ function stubServer(opts: Options = {}): Seen {
   return seen
 }
 
+let mountedClient: QueryClient
+
 function mount() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } })
+  mountedClient = queryClient
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={['/media-workloads/studio-a/setup']}>
@@ -285,6 +288,36 @@ describe('Finalise & Review: a teardown that an earlier operation blocks', () =>
     )
     expect(within(finalise).getByText(MESSAGE_HIDDEN)).toBeTruthy()
     expect(within(finalise).queryByRole('button', ACK_BUTTON)).toBeNull()
+  })
+
+  it('F11: a retried teardown that names a running blocker closes the open panel (control: dirty blocker)', async () => {
+    const replies = [busyBody(), busyBody({
+      message: MESSAGE_RUNNING,
+      message_detail: undefined,
+      blocking_operation: { ...BLOCKER, state: 'running' },
+    })]
+    stubServer({ teardown: () => json(replies.shift() ?? replies[0], 409) })
+    const finalise = await refuseTeardown()
+    await within(finalise).findByRole('button', ACK_BUTTON)
+    fireEvent.click(within(finalise).getByRole('button', ACK_BUTTON))
+    expect(within(finalise).getByText(T6)).toBeTruthy()
+    fireEvent.click(within(finalise).getByRole('button', { name: /Confirm teardown/ }))
+    await within(finalise).findByText(MESSAGE_RUNNING)
+    expect(within(finalise).queryByText(T6)).toBeNull()
+  })
+
+  it('F12: a role that changes to engineer closes the open panel (control: admin)', async () => {
+    const opts: Options = { role: 'admin' }
+    stubServer(opts)
+    const finalise = await refuseTeardown()
+    await within(finalise).findByRole('button', ACK_BUTTON)
+    fireEvent.click(within(finalise).getByRole('button', ACK_BUTTON))
+    expect(within(finalise).getByText(T6)).toBeTruthy()
+    opts.role = 'engineer'
+    opts.realRole = 'admin'
+    await mountedClient.invalidateQueries({ queryKey: ['user'] })
+    await waitFor(() => expect(within(finalise).queryByRole('button', ACK_BUTTON)).toBeNull())
+    expect(within(finalise).queryByText(T6)).toBeNull()
   })
 
   it('F10: a slow acknowledge shows the waiting text until the answer', async () => {
