@@ -300,7 +300,7 @@ function InstanceSwitchControl({
         <div className="mt-2">
           <ReasonConfirm
             title="Switch active source"
-            description="Coarse reconfigure/reconnect actuator — not a live IS-05 switch. Re-points this viewer to a different source and is recorded in the audit trail with your reason."
+            description="Coarse reconfigure/reconnect actuator — not a live IS-05 switch. Re-points this viewer to a different source, and the console tries to write your reason to the activity log."
             confirmLabel="Confirm switch"
             pendingLabel="Switching…"
             pending={pending}

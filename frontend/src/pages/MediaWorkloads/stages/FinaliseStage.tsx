@@ -881,7 +881,7 @@ function FinaliseEntry({
           )}
           <ReasonConfirm
             title={`Teardown ${entry.display_name}?`}
-            description="Finalises this media function via its AWX teardown template. The action is operator-gated and recorded in the audit trail with your reason."
+            description="Finalises this media function via its AWX teardown template. The action is operator-gated, and the console tries to write your reason to the activity log."
             confirmLabel="Confirm teardown"
             pendingLabel={acknowledging ? ACKNOWLEDGE_PENDING : 'Tearing down…'}
             pending={isTearingDown || acknowledging}

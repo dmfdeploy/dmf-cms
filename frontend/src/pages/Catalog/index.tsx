@@ -410,7 +410,7 @@ function EntryCard({
         <div className="mt-3">
           <ReasonConfirm
             title={`Deploy ${entry.display_name}?`}
-            description="Provisions this media function via its AWX job template. The action is operator-gated and recorded in the audit trail with your reason."
+            description="Provisions this media function via its AWX job template. The action is operator-gated, and the console tries to write your reason to the activity log."
             confirmLabel="Confirm deploy"
             pendingLabel="Launching…"
             pending={isDeploying}
@@ -447,7 +447,7 @@ function EntryCard({
         <div className="mt-3">
           <ReasonConfirm
             title={`Teardown ${entry.display_name}?`}
-            description="Finalises this media function via its AWX teardown template. The action is operator-gated and recorded in the audit trail with your reason."
+            description="Finalises this media function via its AWX teardown template. The action is operator-gated, and the console tries to write your reason to the activity log."
             confirmLabel="Confirm teardown"
             pendingLabel="Tearing down…"
             pending={isTearingDown}
