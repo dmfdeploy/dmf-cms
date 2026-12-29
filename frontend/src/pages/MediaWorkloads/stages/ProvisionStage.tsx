@@ -469,7 +469,7 @@ function ProvisionEntry({
         <div className="mt-2">
           <ReasonConfirm
             title={`Deploy ${entry.display_name}?`}
-            description="Provisions this media function via its AWX job template. The action is operator-gated and recorded in the audit trail with your reason."
+            description="Provisions this media function via its AWX job template. The action is operator-gated, and the console tries to write your reason to the activity log."
             confirmLabel="Confirm deploy"
             pendingLabel="Launching…"
             pending={isDeploying}

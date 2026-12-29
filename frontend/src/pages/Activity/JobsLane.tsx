@@ -216,7 +216,7 @@ function WorkflowCard({
         <div className="mt-3">
           <ReasonConfirm
             title={`Launch ${template.name}?`}
-            description="Runs this AWX workflow. The action is operator-gated and recorded in the audit trail with your reason."
+            description="Runs this AWX workflow. The action is operator-gated, and the console tries to write your reason to the activity log."
             confirmLabel="Confirm launch"
             pendingLabel="Launching…"
             pending={isLaunching}

@@ -1004,7 +1004,7 @@ function ProvisionSection({
           <div className="mt-2">
             <ReasonConfirm
               title="Provision this workload now?"
-              description={`Deploys ${templateName} via its AWX job template and records it as workload:${slug}. Operator-gated: your reason is recorded in the audit trail.`}
+              description={`Deploys ${templateName} via its AWX job template and records it as workload:${slug}. Operator-gated: the console tries to write your reason to the activity log.`}
               confirmLabel="Confirm provision"
               pendingLabel="Provisioning…"
               pending={pending}
