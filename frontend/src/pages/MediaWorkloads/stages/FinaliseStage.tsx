@@ -6,6 +6,7 @@ import {
   _WATCHED_TERMINAL_STATES,
   catalogJobStatusQuery,
   isOperation,
+  useAcknowledgeOperation,
   useCatalog,
   useOperationStatus,
   usePurgeWorkload,
@@ -24,6 +25,20 @@ import { switchFailureText } from '../switchResultText'
 import { JobStatusLine, OPERATION_LABEL, OperationStatusLine, operationFailureText, FailureLine } from './JobProgress'
 import { settleQuery } from '../../../lib/queryState'
 import { useGuardWrite } from '../../../lib/inventoryFreshness'
+import { roleAtLeast } from '../../../lib/roles'
+import {
+  ACKNOWLEDGE_BUTTON,
+  ACKNOWLEDGE_CONFIRM,
+  ACKNOWLEDGE_DESCRIPTION,
+  ACKNOWLEDGE_DONE,
+  ACKNOWLEDGE_PENDING,
+  ACKNOWLEDGED_OPERATION,
+  BLOCKING_HEADING,
+  BLOCKING_LABELS,
+  acknowledgeFailureText,
+  isAcknowledged,
+  parseFacilityBusy,
+} from '../../../lib/facilityBusyText'
 
 /**
  * Finalise & Review — the teardown action, relocated from
@@ -343,7 +358,7 @@ export default function FinaliseStage({
     setLastOpOutcome({ entryKey: key, operation })
     // A failed run keeps its job: read it once to learn whether the project
     // update failed. A failed read leaves the generic failure as it is.
-    if (operation.state === 'run_failed' && operation.job_id != null) {
+    if (operation.state === 'run_failed' && operation.job_id != null && !isAcknowledged(operation)) {
       queryClient
         .fetchQuery({ ...catalogJobStatusQuery(key, operation.job_id), retry: false })
         .then((job) => {
@@ -418,6 +433,8 @@ export default function FinaliseStage({
                     awaitingInventory={isAwaitingInventory(entry.key)}
                     isTearingDown={teardownMutation.isPending && teardownMutation.variables?.key === entry.key}
                     teardownError={teardownMutation.variables?.key === entry.key ? teardownMutation.error : null}
+                    canAcknowledge={roleAtLeast(user?.role, 'admin')}
+                    onTeardownErrorCleared={() => teardownMutation.reset()}
                     onTeardown={(reason) => handleTeardown(entry, reason)}
                     onOpLaunched={(jobId) =>
                       setTrack((prev) => ({
@@ -592,10 +609,14 @@ export default function FinaliseStage({
                     // Art. 8, same as purgeReview below: whatever the backend
                     // actually recorded, never a fake success.
                     <p className="text-red-300">
-                      <FailureLine
-                        label={<>Teardown of <span className="font-mono">{lastOpOutcome.entryKey}</span></>}
-                        failure={operationFailureText(lastOpOutcome.operation)}
-                      />
+                      {isAcknowledged(lastOpOutcome.operation) ? (
+                        ACKNOWLEDGED_OPERATION
+                      ) : (
+                        <FailureLine
+                          label={<>Teardown of <span className="font-mono">{lastOpOutcome.entryKey}</span></>}
+                          failure={operationFailureText(lastOpOutcome.operation)}
+                        />
+                      )}
                     </p>
                   )}
                   {lastOpOutcome.projectUpdateFailed && (
@@ -672,6 +693,9 @@ export default function FinaliseStage({
   )
 }
 
+// A blocker the acknowledge route accepts (backend DIRTY_STATES).
+const DIRTY_BLOCKER_STATES = ['failed_rollback_required', 'rollback_incomplete', 'run_status_unknown']
+
 function FinaliseEntry({
   entry,
   allowed,
@@ -679,6 +703,8 @@ function FinaliseEntry({
   awaitingInventory,
   isTearingDown,
   teardownError,
+  canAcknowledge,
+  onTeardownErrorCleared,
   onTeardown,
   onOpLaunched,
   onOpError,
@@ -695,6 +721,9 @@ function FinaliseEntry({
   awaitingInventory: boolean
   isTearingDown: boolean
   teardownError: unknown
+  // Effective role is admin: the acknowledge route's own floor.
+  canAcknowledge: boolean
+  onTeardownErrorCleared: () => void
   onTeardown: (reason: string) => Promise<void>
   onOpLaunched: (jobId: number) => void
   onOpError: (operation: Operation) => void
@@ -704,6 +733,11 @@ function FinaliseEntry({
   runningReadout: AutomationRunningReadout
 }) {
   const [arming, setArming] = useState(false)
+  const [acknowledging, setAcknowledging] = useState(false)
+  const [acknowledged, setAcknowledged] = useState(false)
+  const acknowledgeMutation = useAcknowledgeOperation()
+  const busy = parseFacilityBusy(teardownError)
+  const blocker = busy?.blocking_operation
   const inFlight = track.jobId !== null || track.opId !== null
   // dmfdeploy/dmfdeploy#390: SEPARATE, independent subscription to the
   // SAME query OperationStatusLine below already polls while track.opId is
@@ -767,7 +801,7 @@ function FinaliseEntry({
             btn-danger-outline vs btn-secondary encoded no better before
             §D2 — visually identical to "← Previous"). */}
         {allowed && !inFlight && !awaitingInventory && entry.lifecycle === 'active' && !arming && (
-          <button className="btn btn-danger btn-sm shrink-0" onClick={() => setArming(true)}>
+          <button className="btn btn-danger btn-sm shrink-0" onClick={() => { setAcknowledged(false); setArming(true) }}>
             ⏏ Teardown
           </button>
         )}
@@ -783,15 +817,64 @@ function FinaliseEntry({
         </p>
       )}
 
+      {acknowledged && !arming && <p className="mt-1 text-xs text-green-400">{ACKNOWLEDGE_DONE}</p>}
+
       {arming && (
         <div className="mt-2">
+          {busy && (
+            <div className="mb-2 space-y-1 text-sm">
+              <p className="text-red-300">{busy.message}</p>
+              {busy.message_detail && <p className="text-muted">{busy.message_detail}</p>}
+              {blocker && (
+                <div>
+                  <div className="font-medium text-text">{BLOCKING_HEADING}</div>
+                  <dl className="text-muted">
+                    <dt className="inline">{BLOCKING_LABELS.action}: </dt><dd className="inline">{blocker.action}</dd>{' · '}
+                    <dt className="inline">{BLOCKING_LABELS.target}: </dt><dd className="inline">{blocker.target}</dd>{' · '}
+                    <dt className="inline">{BLOCKING_LABELS.state}: </dt><dd className="inline">{OPERATION_LABEL[blocker.state]}</dd>{' · '}
+                    <dt className="inline">{BLOCKING_LABELS.id}: </dt><dd className="inline font-mono">{blocker.operation_id}</dd>
+                  </dl>
+                  {canAcknowledge && DIRTY_BLOCKER_STATES.includes(blocker.state) && !acknowledging && (
+                    <button className="btn btn-secondary btn-sm mt-1" onClick={() => { acknowledgeMutation.reset(); setAcknowledging(true) }}>
+                      {ACKNOWLEDGE_BUTTON}
+                    </button>
+                  )}
+                </div>
+              )}
+              {acknowledging && blocker && (
+                <ReasonConfirm
+                  title={ACKNOWLEDGE_BUTTON}
+                  description={ACKNOWLEDGE_DESCRIPTION}
+                  confirmLabel={ACKNOWLEDGE_CONFIRM}
+                  pendingLabel={ACKNOWLEDGE_PENDING}
+                  pending={acknowledgeMutation.isPending}
+                  error={acknowledgeMutation.error}
+                  errorMessage={acknowledgeMutation.error ? acknowledgeFailureText(acknowledgeMutation.error) : undefined}
+                  onConfirm={(reason) => {
+                    acknowledgeMutation.mutate(
+                      { operationId: blocker.operation_id, reason },
+                      {
+                        onSuccess: () => {
+                          setAcknowledging(false)
+                          setArming(false)
+                          setAcknowledged(true)
+                          onTeardownErrorCleared()
+                        },
+                      },
+                    )
+                  }}
+                  onCancel={() => setAcknowledging(false)}
+                />
+              )}
+            </div>
+          )}
           <ReasonConfirm
             title={`Teardown ${entry.display_name}?`}
             description="Finalises this media function via its AWX teardown template. The action is operator-gated and recorded in the audit trail with your reason."
             confirmLabel="Confirm teardown"
             pendingLabel="Tearing down…"
             pending={isTearingDown}
-            error={teardownError}
+            error={busy ? null : teardownError}
             onConfirm={(reason) => {
               // umbrella #386 / WP-3 spec B2: close ONLY on success — see
               // ProvisionEntry's identical note. Staying armed on rejection
