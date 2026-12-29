@@ -851,6 +851,46 @@ def test_a_refusal_overrides_watched_acceptance_and_never_leaks_raw_at_default()
     assert "facility-busy" not in row["outcome"]["headline"]
 
 
+ADMIN_ONLY = ("dmf-console-admin",)
+
+
+def _acknowledge_lines(monkeypatch):
+    lines = [
+        _line(
+            action="acknowledge", actor="root", role="admin", request_id="rid-ack-ok",
+            target="op-1", reason="checked by hand", outcome="acknowledged:run_status_unknown",
+        ),
+        _line(
+            action="acknowledge", actor="root", role="admin", request_id="rid-ack-refused",
+            target="op-2", reason="checked by hand", outcome="job-running:run_status_unknown",
+        ),
+    ]
+
+    def query(*, url, selector, start_ns, end_ns, limit, timeout=10):  # noqa: PLR0913
+        return [{"stream": {}, "values": [[str(i), line] for i, line in enumerate(lines)]}]
+
+    monkeypatch.setattr(audit_events.loki, "query_range", query)
+
+
+def test_row_23_an_admin_sees_acknowledge_rows_with_their_outcome(monkeypatch):
+    _acknowledge_lines(monkeypatch)
+    payload = _client(ADMIN_ONLY).get("/api/audit/events").json()
+    rows = {e["request_id"]: e for e in payload["events"]}
+    assert set(rows) == {"rid-ack-ok", "rid-ack-refused"}
+    assert rows["rid-ack-ok"]["class"] == "acknowledge"
+    assert rows["rid-ack-ok"]["outcome"]["state"] == "succeeded"
+    assert rows["rid-ack-refused"]["outcome"]["state"] == "failed"
+
+
+@pytest.mark.parametrize("groups", [OPERATOR_ONLY, OPERATOR_IN_MEDIA_ENGINEERS, VIEWER_ONLY])
+def test_row_23_nobody_below_admin_sees_acknowledge_rows(monkeypatch, groups):
+    _acknowledge_lines(monkeypatch)
+    # Control: the same lines, read by an admin, do produce rows.
+    assert _event_ids(_client(ADMIN_ONLY).get("/api/audit/events").json()) == {"rid-ack-ok", "rid-ack-refused"}
+    payload = _client(groups).get("/api/audit/events").json()
+    assert _event_ids(payload) == set()
+
+
 def test_switch_source_carries_a_real_terminal_verdict():
     client = _client(VIEWER_IN_MEDIA_ENGINEERS)
     payload = client.get("/api/audit/events").json()
