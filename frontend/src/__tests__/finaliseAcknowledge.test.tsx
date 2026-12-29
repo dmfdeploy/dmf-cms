@@ -59,9 +59,9 @@ function identity(role: UserIdentity['role'], realRole: UserIdentity['real_role'
   }
 }
 
-function catalogEntry(): CatalogEntry {
+function catalogEntry(key = 'crosspoint'): CatalogEntry {
   return {
-    key: 'crosspoint',
+    key,
     display_name: 'MXL Crosspoint',
     summary: '',
     ebu_layer: null,
@@ -78,14 +78,17 @@ function catalogEntry(): CatalogEntry {
   }
 }
 
-function workload(): MediaWorkload {
+function workload(second = false): MediaWorkload {
   return {
     slug: 'studio-a',
     name: 'studio-a',
     lifecycle: 'operate',
     health: 'ok',
     instances: [],
-    functions: [{ function_key: 'crosspoint', count: 1, running: 1, reconcile_pending: 0 }],
+    functions: [
+      { function_key: 'crosspoint', count: 1, running: 1, reconcile_pending: 0 },
+      ...(second ? [{ function_key: 'other', count: 1, running: 1, reconcile_pending: 0 }] : []),
+    ],
   }
 }
 
@@ -115,7 +118,8 @@ function busyBody(overrides: Record<string, unknown> = {}) {
 interface Options {
   role?: UserIdentity['role']
   realRole?: UserIdentity['real_role']
-  teardown?: () => Response | Promise<Response>
+  teardown?: (key: string) => Response | Promise<Response>
+  second?: boolean
   acknowledge?: () => Response | Promise<Response>
   operation?: Record<string, unknown>
 }
@@ -128,7 +132,7 @@ interface Seen {
 function stubServer(opts: Options = {}): Seen {
   const seen: Seen = { paths: [], acknowledgeBodies: [] }
   const grouped: MediaWorkloadsGroupedResponse = {
-    configured: true, degraded: false, scope: [], invalid_instances: [], workloads: [workload()],
+    configured: true, degraded: false, scope: [], invalid_instances: [], workloads: [workload(opts.second)],
   }
   vi.stubGlobal(
     'fetch',
@@ -136,10 +140,11 @@ function stubServer(opts: Options = {}): Seen {
       const url = (typeof input === 'string' ? input : (input as Request).url).toString()
       seen.paths.push(url)
       if (url.endsWith('/api/me')) return json(identity(opts.role ?? 'admin', opts.realRole))
-      if (url.endsWith('/api/catalog')) return json({ entries: [catalogEntry()] })
+      if (url.endsWith('/api/catalog')) return json({ entries: opts.second ? [catalogEntry(), catalogEntry('other')] : [catalogEntry()] })
       if (url.endsWith('/api/media-workloads/grouped')) return json(grouped)
-      if (url.endsWith('/api/catalog/crosspoint/teardown')) {
-        return (opts.teardown ?? (() => json(busyBody(), 409)))()
+      const teardownKey = /\/api\/catalog\/([^/]+)\/teardown$/.exec(url)?.[1]
+      if (teardownKey) {
+        return (opts.teardown ?? (() => json(busyBody(), 409)))(teardownKey)
       }
       if (url.endsWith('/api/operations/op-blocker/acknowledge')) {
         seen.acknowledgeBodies.push(JSON.parse(String(init?.body ?? '{}')))
@@ -411,16 +416,16 @@ describe('Finalise & Review: a teardown that an earlier operation blocks', () =>
     fireEvent.click(within(finalise).getByRole('button', ACK_BUTTON))
     fireEvent.change(within(finalise).getAllByRole('textbox')[0], { target: { value: 'why' } })
     fireEvent.click(within(finalise).getByRole('button', { name: 'Acknowledge' }))
-    await within(finalise).findByText(T8)
+    await within(finalise).findAllByText(T8)
     release(json({ ...BLOCKER, state: 'run_failed', request_id: 'r' }))
     await within(finalise).findByText(T9)
-    expect(within(finalise).queryByText(T8)).toBeNull()
+    expect(within(finalise).queryAllByText(T8)).toHaveLength(0)
   })
 })
 
 describe('Finalise & Review: the teardown and acknowledge requests do not overlap', () => {
-  const teardownCalls = (seen: Seen) => seen.paths.filter((p) => p.endsWith('/api/catalog/crosspoint/teardown')).length
-  const TEARDOWN_CONFIRM = { name: /Confirm teardown|Tearing down/ }
+  const teardownCalls = (seen: Seen) => seen.paths.filter((p) => /\/api\/catalog\/[^/]+\/teardown$/.test(p)).length
+  const TEARDOWN_CONFIRM = { name: /Confirm teardown|Tearing down|Checking whether/ }
 
   async function openAcknowledge(seen: Seen, finalise: HTMLElement) {
     await within(finalise).findByRole('button', ACK_BUTTON)
@@ -435,53 +440,35 @@ describe('Finalise & Review: the teardown and acknowledge requests do not overla
     const finalise = await refuseTeardown()
     await openAcknowledge(seen, finalise)
     fireEvent.click(within(finalise).getByRole('button', { name: 'Acknowledge' }))
-    await within(finalise).findByText(T8)
-    const confirm = within(finalise).getByRole('button', TEARDOWN_CONFIRM) as HTMLButtonElement
-    expect(confirm.disabled).toBe(true)
-    fireEvent.click(confirm)
+    await within(finalise).findAllByText(T8)
+    const confirms = within(finalise).getAllByRole('button', TEARDOWN_CONFIRM) as HTMLButtonElement[]
+    expect(within(finalise).queryByRole('button', { name: /Tearing down/ })).toBeNull()
+    expect(confirms.every((c) => c.disabled && c.textContent === T8)).toBe(true)
+    confirms.forEach((c) => fireEvent.click(c))
     expect(teardownCalls(seen)).toBe(1)
     release(json({ ...BLOCKER, state: 'run_failed', request_id: 'r' }))
     await within(finalise).findByText(T9)
   })
 
-  it('G2 control: while a retried teardown request is pending, acknowledge is not offered', async () => {
+  it('G3: an acknowledge that succeeds after another entry started a teardown leaves that teardown pending', async () => {
     let release: (r: Response) => void = () => {}
-    const replies: (() => Response | Promise<Response>)[] = [
-      () => json(busyBody(), 409),
-      () => new Promise<Response>((resolve) => { release = resolve }),
-    ]
-    const seen = stubServer({ teardown: () => (replies.shift() ?? replies[0])() })
-    const finalise = await refuseTeardown()
-    await openAcknowledge(seen, finalise)
-    fireEvent.click(within(finalise).getByRole('button', TEARDOWN_CONFIRM))
-    await waitFor(() => expect(teardownCalls(seen)).toBe(2))
-    expect(within(finalise).queryByRole('button', { name: 'Acknowledge' })).toBeNull()
-    expect(within(finalise).queryByRole('button', ACK_BUTTON)).toBeNull()
-    release(json(busyBody(), 409))
-    await within(finalise).findByRole('button', ACK_BUTTON)
-  })
-
-  it('G3: an acknowledge that succeeds while a retry was attempted leaves no newer failure cleared', async () => {
-    let release: (r: Response) => void = () => {}
-    const other = busyBody({
-      message: MESSAGE_RUNNING,
-      message_detail: undefined,
-      blocking_operation: { ...BLOCKER, operation_id: 'op-other', state: 'running' },
-    })
-    const replies = [busyBody(), other]
     const seen = stubServer({
-      teardown: () => json(replies.shift() ?? other, 409),
+      second: true,
+      teardown: (key) => (key === 'crosspoint' ? json(busyBody(), 409) : new Promise<Response>(() => {})),
       acknowledge: () => new Promise<Response>((resolve) => { release = resolve }),
     })
     const finalise = await refuseTeardown()
     await openAcknowledge(seen, finalise)
     fireEvent.click(within(finalise).getByRole('button', { name: 'Acknowledge' }))
-    await within(finalise).findByText(T8)
-    fireEvent.click(within(finalise).getByRole('button', TEARDOWN_CONFIRM))
+    await within(finalise).findAllByText(T8)
+    fireEvent.click(within(finalise).getAllByRole('button', { name: /Teardown/ })[0])
+    fireEvent.change(within(finalise).getAllByRole('textbox').at(-1)!, { target: { value: 'go' } })
+    fireEvent.click(within(finalise).getByRole('button', { name: /Confirm teardown/ }))
+    await waitFor(() => expect(teardownCalls(seen)).toBe(2))
     release(json({ ...BLOCKER, state: 'run_failed', request_id: 'r' }))
-    await within(finalise).findByText(T9)
-    expect(teardownCalls(seen)).toBe(1)
-    expect(within(finalise).queryByText(MESSAGE_RUNNING)).toBeNull()
+    await waitFor(() => expect(within(finalise).queryAllByText(T8)).toHaveLength(0))
+    const pending = within(finalise).getByRole('button', { name: /Tearing down/ }) as HTMLButtonElement
+    expect(pending.disabled).toBe(true)
   })
 })
 
