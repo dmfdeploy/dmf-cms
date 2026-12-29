@@ -345,7 +345,7 @@ describe('the full journey: list entry, create, materialising, old /operate, old
     fireEvent.click(await screen.findByRole('button', { name: /Next/ }))
     fireEvent.click(await screen.findByRole('button', { name: '▶ Provision now' }))
     fireEvent.change(
-      screen.getByPlaceholderText('Reason (required, recorded in the audit trail)'),
+      screen.getByPlaceholderText('Reason (required, for the activity log)'),
       { target: { value: 'journey test' } },
     )
     fireEvent.click(screen.getByRole('button', { name: 'Confirm provision' }))

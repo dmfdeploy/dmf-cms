@@ -708,7 +708,7 @@ describe('Provision: the deploy POST', () => {
     expect(deploy).toHaveLength(0)
 
     fireEvent.change(
-      within(provision).getByPlaceholderText('Reason (required, recorded in the audit trail)'),
+      within(provision).getByPlaceholderText('Reason (required, for the activity log)'),
       { target: { value: 'demo launch' } },
     )
     expect(confirm.disabled).toBe(false)
@@ -732,7 +732,7 @@ describe('Provision: the deploy POST', () => {
 
     fireEvent.click(within(provision).getByRole('button', { name: '▶ Provision now' }))
     fireEvent.change(
-      within(provision).getByPlaceholderText('Reason (required, recorded in the audit trail)'),
+      within(provision).getByPlaceholderText('Reason (required, for the activity log)'),
       { target: { value: 'demo launch' } },
     )
     fireEvent.click(within(provision).getByRole('button', { name: 'Confirm provision' }))
@@ -742,7 +742,7 @@ describe('Provision: the deploy POST', () => {
     await waitFor(() =>
       expect(within(provision).getByText(/didn't go through — nothing was created/)).toBeTruthy(),
     )
-    expect(within(provision).queryByPlaceholderText('Reason (required, recorded in the audit trail)')).toBeNull()
+    expect(within(provision).queryByPlaceholderText('Reason (required, for the activity log)')).toBeNull()
     // Never navigated away — nothing was created, so there is nothing to
     // navigate TO. Asserted against what the real destination would render
     // (its materializing state); the old form of this assertion named the
@@ -767,7 +767,7 @@ describe('Provision: a 409 is read by its error code, not its status', () => {
     const provision = await reachProvision()
     fireEvent.click(within(provision).getByRole('button', { name: '▶ Provision now' }))
     fireEvent.change(
-      within(provision).getByPlaceholderText('Reason (required, recorded in the audit trail)'),
+      within(provision).getByPlaceholderText('Reason (required, for the activity log)'),
       { target: { value: 'demo launch' } },
     )
     fireEvent.click(within(provision).getByRole('button', { name: 'Confirm provision' }))
@@ -892,7 +892,7 @@ describe('a template already deployed on this facility', () => {
     const provision = await reachProvision()
     fireEvent.click(within(provision).getByRole('button', { name: '▶ Provision now' }))
     fireEvent.change(
-      within(provision).getByPlaceholderText('Reason (required, recorded in the audit trail)'),
+      within(provision).getByPlaceholderText('Reason (required, for the activity log)'),
       { target: { value: 'demo launch' } },
     )
     // Armed and satisfied: the confirm is live and would fire if clicked.
@@ -927,7 +927,7 @@ describe('a template already deployed on this facility', () => {
     const provision = await reachProvision()
     fireEvent.click(within(provision).getByRole('button', { name: '▶ Provision now' }))
     fireEvent.change(
-      within(provision).getByPlaceholderText('Reason (required, recorded in the audit trail)'),
+      within(provision).getByPlaceholderText('Reason (required, for the activity log)'),
       { target: { value: 'demo launch' } },
     )
 
@@ -993,7 +993,7 @@ describe('a template already deployed on this facility', () => {
     const provision = await reachProvision()
     fireEvent.click(within(provision).getByRole('button', { name: '▶ Provision now' }))
     fireEvent.change(
-      within(provision).getByPlaceholderText('Reason (required, recorded in the audit trail)'),
+      within(provision).getByPlaceholderText('Reason (required, for the activity log)'),
       { target: { value: 'demo launch' } },
     )
     expect(within(provision).getByRole('button', { name: 'Confirm provision' })).toBeTruthy()
@@ -1159,7 +1159,7 @@ async function armAndConfirm() {
   const provision = await reachProvision()
   fireEvent.click(within(provision).getByRole('button', { name: '▶ Provision now' }))
   fireEvent.change(
-    within(provision).getByPlaceholderText('Reason (required, recorded in the audit trail)'),
+    within(provision).getByPlaceholderText('Reason (required, for the activity log)'),
     { target: { value: 'demo launch' } },
   )
   fireEvent.click(within(provision).getByRole('button', { name: 'Confirm provision' }))
@@ -1741,7 +1741,7 @@ describe('the draft survives the tab, not the browser', () => {
 
     fireEvent.click(within(provision).getByRole('button', { name: '▶ Provision now' }))
     fireEvent.change(
-      within(provision).getByPlaceholderText('Reason (required, recorded in the audit trail)'),
+      within(provision).getByPlaceholderText('Reason (required, for the activity log)'),
       { target: { value: 'demo launch' } },
     )
     fireEvent.click(within(provision).getByRole('button', { name: 'Confirm provision' }))
