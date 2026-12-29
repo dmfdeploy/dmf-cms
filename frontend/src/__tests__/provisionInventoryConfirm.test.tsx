@@ -202,3 +202,16 @@ describe('Provision: the inventory has to confirm a finished deploy', () => {
     expect(document.body.textContent).not.toMatch(WAITING)
   }, 40_000)
 })
+
+describe('Provision stage: the confirmation says where the reason goes', () => {
+  it('says the console tries to write the reason to the activity log', async () => {
+    stubServer()
+    renderStage()
+    fireEvent.click(await screen.findByRole('button', { name: '▶ Deploy' }))
+    expect(
+      screen.getByText(
+        'Provisions this media function via its AWX job template. The action is operator-gated, and the console tries to write your reason to the activity log.',
+      ),
+    ).toBeTruthy()
+  })
+})

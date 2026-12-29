@@ -241,3 +241,27 @@ describe('Catalog: the inventory has to confirm a finished deploy or teardown', 
     expect(screen.queryByText('active')).toBeNull()
   }, 30_000)
 })
+
+describe('Catalog: the confirmation says where the reason goes', () => {
+  it('the deploy confirmation says the console tries to write the reason to the activity log', async () => {
+    stubServer()
+    renderCatalog()
+    fireEvent.click(await screen.findByRole('button', { name: /Deploy/ }))
+    expect(
+      screen.getByText(
+        'Provisions this media function via its AWX job template. The action is operator-gated, and the console tries to write your reason to the activity log.',
+      ),
+    ).toBeTruthy()
+  })
+
+  it('the teardown confirmation says the console tries to write the reason to the activity log', async () => {
+    stubServer({ catalogLifecycle: 'active' })
+    renderCatalog()
+    fireEvent.click(await screen.findByRole('button', { name: /Teardown/ }))
+    expect(
+      screen.getByText(
+        'Finalises this media function via its AWX teardown template. The action is operator-gated, and the console tries to write your reason to the activity log.',
+      ),
+    ).toBeTruthy()
+  })
+})
