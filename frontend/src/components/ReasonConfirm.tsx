@@ -141,7 +141,7 @@ export default function ReasonConfirm({
       <p className={`mt-1.5 text-sm ${danger ? 'text-red-200/80' : 'text-amber-200/80'}`}>{description}</p>
       <Textarea
         className="mt-3"
-        placeholder="Reason (required, recorded in the audit trail)"
+        placeholder="Reason (required, for the activity log)"
         value={reason}
         onChange={(e) => setReason(e.target.value)}
         rows={2}
