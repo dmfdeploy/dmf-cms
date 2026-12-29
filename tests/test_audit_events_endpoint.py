@@ -866,7 +866,7 @@ def _acknowledge_lines(monkeypatch):
         ),
     ]
 
-    def query(*, url, selector, start_ns, end_ns, limit, timeout=10):  # noqa: PLR0913
+    def query(**kwargs):
         return [{"stream": {}, "values": [[str(i), line] for i, line in enumerate(lines)]}]
 
     monkeypatch.setattr(audit_events.loki, "query_range", query)
