@@ -740,7 +740,7 @@ function FinaliseEntry({
   const busy = parseFacilityBusy(teardownError)
   const blocker = busy?.blocking_operation
   const canAcknowledgeBlocker = canAcknowledge && !!blocker && DIRTY_BLOCKER_STATES.includes(blocker.state)
-  if (acknowledgingId !== null && !(canAcknowledgeBlocker && blocker.operation_id === acknowledgingId)) {
+  if (acknowledgingId !== null && !(arming && canAcknowledgeBlocker && blocker.operation_id === acknowledgingId)) {
     setAcknowledgingId(null)
   }
   const inFlight = track.jobId !== null || track.opId !== null
