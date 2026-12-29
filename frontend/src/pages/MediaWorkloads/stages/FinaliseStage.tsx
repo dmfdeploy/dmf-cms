@@ -739,6 +739,9 @@ function FinaliseEntry({
   const acknowledgeMutation = useAcknowledgeOperation()
   const busy = parseFacilityBusy(teardownError)
   const blocker = busy?.blocking_operation
+  // Read when the acknowledge answers: its closure holds the render it started in.
+  const blockerIdRef = useRef(blocker?.operation_id)
+  blockerIdRef.current = blocker?.operation_id
   const canAcknowledgeBlocker = canAcknowledge && !!blocker && DIRTY_BLOCKER_STATES.includes(blocker.state)
   if (acknowledgingId !== null && !(arming && canAcknowledgeBlocker && blocker.operation_id === acknowledgingId)) {
     setAcknowledgingId(null)
@@ -859,8 +862,9 @@ function FinaliseEntry({
                     acknowledgeMutation.mutate(
                       { operationId: blocker.operation_id, reason },
                       {
-                        onSuccess: () => {
+                        onSuccess: (_, { operationId }) => {
                           setAcknowledgingId(null)
+                          if (blockerIdRef.current !== operationId) return
                           setArming(false)
                           setAcknowledged(true)
                           onTeardownErrorCleared()
@@ -878,7 +882,7 @@ function FinaliseEntry({
             description="Finalises this media function via its AWX teardown template. The action is operator-gated and recorded in the audit trail with your reason."
             confirmLabel="Confirm teardown"
             pendingLabel="Tearing down…"
-            pending={isTearingDown}
+            pending={isTearingDown || acknowledgeMutation.isPending}
             error={busy ? null : teardownError}
             onConfirm={(reason) => {
               // umbrella #386 / WP-3 spec B2: close ONLY on success — see
