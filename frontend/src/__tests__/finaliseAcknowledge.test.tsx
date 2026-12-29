@@ -115,7 +115,7 @@ function busyBody(overrides: Record<string, unknown> = {}) {
 interface Options {
   role?: UserIdentity['role']
   realRole?: UserIdentity['real_role']
-  teardown?: () => Response
+  teardown?: () => Response | Promise<Response>
   acknowledge?: () => Response | Promise<Response>
   operation?: Record<string, unknown>
 }
@@ -415,6 +415,73 @@ describe('Finalise & Review: a teardown that an earlier operation blocks', () =>
     release(json({ ...BLOCKER, state: 'run_failed', request_id: 'r' }))
     await within(finalise).findByText(T9)
     expect(within(finalise).queryByText(T8)).toBeNull()
+  })
+})
+
+describe('Finalise & Review: the teardown and acknowledge requests do not overlap', () => {
+  const teardownCalls = (seen: Seen) => seen.paths.filter((p) => p.endsWith('/api/catalog/crosspoint/teardown')).length
+  const TEARDOWN_CONFIRM = { name: /Confirm teardown|Tearing down/ }
+
+  async function openAcknowledge(seen: Seen, finalise: HTMLElement) {
+    await within(finalise).findByRole('button', ACK_BUTTON)
+    fireEvent.click(within(finalise).getByRole('button', ACK_BUTTON))
+    fireEvent.change(within(finalise).getAllByRole('textbox')[0], { target: { value: 'why' } })
+    expect(teardownCalls(seen)).toBe(1)
+  }
+
+  it('G1: while an acknowledge request is pending, the teardown confirmation cannot be confirmed', async () => {
+    let release: (r: Response) => void = () => {}
+    const seen = stubServer({ acknowledge: () => new Promise<Response>((resolve) => { release = resolve }) })
+    const finalise = await refuseTeardown()
+    await openAcknowledge(seen, finalise)
+    fireEvent.click(within(finalise).getByRole('button', { name: 'Acknowledge' }))
+    await within(finalise).findByText(T8)
+    const confirm = within(finalise).getByRole('button', TEARDOWN_CONFIRM) as HTMLButtonElement
+    expect(confirm.disabled).toBe(true)
+    fireEvent.click(confirm)
+    expect(teardownCalls(seen)).toBe(1)
+    release(json({ ...BLOCKER, state: 'run_failed', request_id: 'r' }))
+    await within(finalise).findByText(T9)
+  })
+
+  it('G2 control: while a retried teardown request is pending, acknowledge is not offered', async () => {
+    let release: (r: Response) => void = () => {}
+    const replies: (() => Response | Promise<Response>)[] = [
+      () => json(busyBody(), 409),
+      () => new Promise<Response>((resolve) => { release = resolve }),
+    ]
+    const seen = stubServer({ teardown: () => (replies.shift() ?? replies[0])() })
+    const finalise = await refuseTeardown()
+    await openAcknowledge(seen, finalise)
+    fireEvent.click(within(finalise).getByRole('button', TEARDOWN_CONFIRM))
+    await waitFor(() => expect(teardownCalls(seen)).toBe(2))
+    expect(within(finalise).queryByRole('button', { name: 'Acknowledge' })).toBeNull()
+    expect(within(finalise).queryByRole('button', ACK_BUTTON)).toBeNull()
+    release(json(busyBody(), 409))
+    await within(finalise).findByRole('button', ACK_BUTTON)
+  })
+
+  it('G3: an acknowledge that succeeds while a retry was attempted leaves no newer failure cleared', async () => {
+    let release: (r: Response) => void = () => {}
+    const other = busyBody({
+      message: MESSAGE_RUNNING,
+      message_detail: undefined,
+      blocking_operation: { ...BLOCKER, operation_id: 'op-other', state: 'running' },
+    })
+    const replies = [busyBody(), other]
+    const seen = stubServer({
+      teardown: () => json(replies.shift() ?? other, 409),
+      acknowledge: () => new Promise<Response>((resolve) => { release = resolve }),
+    })
+    const finalise = await refuseTeardown()
+    await openAcknowledge(seen, finalise)
+    fireEvent.click(within(finalise).getByRole('button', { name: 'Acknowledge' }))
+    await within(finalise).findByText(T8)
+    fireEvent.click(within(finalise).getByRole('button', TEARDOWN_CONFIRM))
+    release(json({ ...BLOCKER, state: 'run_failed', request_id: 'r' }))
+    await within(finalise).findByText(T9)
+    expect(teardownCalls(seen)).toBe(1)
+    expect(within(finalise).queryByText(MESSAGE_RUNNING)).toBeNull()
   })
 })
 
