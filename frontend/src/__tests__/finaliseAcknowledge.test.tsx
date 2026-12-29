@@ -216,6 +216,8 @@ describe('Finalise & Review: a teardown that an earlier operation blocks', () =>
     fireEvent.click(within(finalise).getByRole('button', ACK_BUTTON))
     expect(within(finalise).getByText(T6)).toBeTruthy()
     expect(within(finalise).getByRole('button', { name: 'Acknowledge' })).toBeTruthy()
+    const ackPanel = within(finalise).getByText(T6).parentElement as HTMLElement
+    expect(within(ackPanel).getByPlaceholderText('Reason (required, for the activity log)')).toBeTruthy()
   })
 
   it('F3: an engineer, or an administrator viewing as engineer, gets no panel (control: F2 fixture as admin)', async () => {

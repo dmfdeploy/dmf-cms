@@ -387,7 +387,7 @@ async function selectStep(label: string): Promise<HTMLElement> {
   return stageSection(label)
 }
 
-const REASON_PLACEHOLDER = 'Reason (required, recorded in the audit trail)'
+const REASON_PLACEHOLDER = 'Reason (required, for the activity log)'
 
 afterEach(() => {
   cleanup()

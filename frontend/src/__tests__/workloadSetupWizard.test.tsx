@@ -192,7 +192,7 @@ function stageSection(label: string): HTMLElement {
   return screen.getByRole('heading', { name: label, level: 2 }).closest('[data-step-state]') as HTMLElement
 }
 
-const REASON_PLACEHOLDER = 'Reason (required, recorded in the audit trail)'
+const REASON_PLACEHOLDER = 'Reason (required, for the activity log)'
 
 afterEach(() => {
   cleanup()

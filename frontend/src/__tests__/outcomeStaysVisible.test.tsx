@@ -16,7 +16,7 @@ import WorkloadSetup from '../pages/MediaWorkloads/WorkloadSetup'
 import HeaderSlotProbe from './testUtils/HeaderSlotProbe'
 import type { CatalogEntry, MediaWorkload } from '../api/types'
 
-const REASON_PLACEHOLDER = 'Reason (required, recorded in the audit trail)'
+const REASON_PLACEHOLDER = 'Reason (required, for the activity log)'
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
