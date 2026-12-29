@@ -115,6 +115,9 @@ DIRTY_STATES = frozenset({
     OperationState.RUN_STATUS_UNKNOWN,
 })
 
+# Appended to ``error`` when an administrator lifts a dirty operation's block.
+ACKNOWLEDGED_DETAIL = "detail=operator-acknowledged"
+
 
 def terminal_states(action: str) -> frozenset[OperationState]:
     """Return the terminal-state set for a given operation action.
@@ -339,6 +342,38 @@ class OperationStore:
         with self._lock:
             self._gc()
             return self._operations.get(operation_id)
+
+    def state_and_job(self, operation_id: str) -> tuple[OperationState, int | None] | None:
+        """Read an operation's state and job id together, or None if it is gone.
+
+        ``get`` returns the live object after it releases the lock, so a caller
+        that needs two fields from one moment takes them here.
+        """
+        with self._lock:
+            self._gc()
+            op = self._operations.get(operation_id)
+            return None if op is None else (op.state, op.job_id)
+
+    def acknowledge_if_unchanged(
+        self, operation_id: str, state: OperationState, job_id: int | None
+    ) -> tuple[str, str | None]:
+        """Mark a dirty operation ``run_failed`` if it still has ``state`` and ``job_id``.
+
+        Returns ``("done" | "gone" | "changed", state value seen under the lock)``.
+        Appends ``detail=operator-acknowledged`` to ``error`` (dmfdeploy/dmfdeploy#311).
+        """
+        with self._lock:
+            self._gc()
+            op = self._operations.get(operation_id)
+            if op is None:
+                return "gone", None
+            seen = op.state.value
+            if op.state != state or op.job_id != job_id:
+                return "changed", seen
+            op.state = OperationState.RUN_FAILED
+            op.error = f"{op.error} {ACKNOWLEDGED_DETAIL}" if op.error else ACKNOWLEDGED_DETAIL
+            op.updated_at = datetime.now(timezone.utc)
+            return "done", seen
 
     def find_active(self, action: str, target: str) -> Operation | None:
         """Find an active (non-terminal) operation for the given action+target.

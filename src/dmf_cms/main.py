@@ -998,6 +998,40 @@ def _facility_busy_check(
     return None
 
 
+# AWX job statuses: a job that has stopped, and one that has not.
+_JOB_FINISHED = frozenset({"successful", "failed", "canceled", "error"})
+_JOB_RUNNING = frozenset({"new", "pending", "waiting", "running"})
+
+
+# What a facility-busy 409 tells the caller about its blocker (dmfdeploy/dmfdeploy#311).
+# ``message`` is the sentence; a dirty blocker also carries ``message_detail``.
+_FACILITY_BUSY_TEXTS = {
+    "dirty": (
+        "An earlier operation that was not confirmed clean blocks this action.",
+        "An administrator can acknowledge it. The console also forgets the operation when it restarts, "
+        "or at its first check more than an hour after the operation last changed.",
+    ),
+    "running": (
+        "Another operation is still in progress on this facility, so this action did not start. "
+        "Retry after it finishes.",
+        None,
+    ),
+    "hidden": ("Another operation blocks this facility, so this action did not start.", None),
+}
+
+
+def _facility_busy_body(blocking: Operation, request_id: str, *, visible: bool = True) -> dict:
+    """The 409 body for a facility-busy refusal. ``visible=False`` names no blocker."""
+    body: dict = {"error": "facility-busy", "advisory": True, "request_id": request_id}
+    if not visible:
+        return {**body, "message": _FACILITY_BUSY_TEXTS["hidden"][0]}
+    message, detail = _FACILITY_BUSY_TEXTS["dirty" if blocking.state in DIRTY_STATES else "running"]
+    body.update(blocking_operation=blocking.to_dict(), message=message)
+    if detail:
+        body["message_detail"] = detail
+    return body
+
+
 # umbrella dmf-cms#108 fix-round 4: moved to log_safety.py, its own module
 # with no imports of anything else in this package, so leaf modules main.py
 # itself imports FROM (catalog.py, media_workloads.py, switch_source.py)
@@ -1363,6 +1397,36 @@ async def _post_wake_template_lookup(settings, name: str) -> dict | None:
             ssl_verify=settings.awx.ssl_verify,
         ),
     )
+
+
+async def _job_status_or_none(settings, job_id: int | None) -> str | None:
+    """An AWX job's status, or None if it cannot be read.
+
+    With autoscale on, wakes AWX first and retries the read as the other
+    post-wake reads do (#295). Any failure means "not proven finished".
+    """
+    if job_id is None or not settings.awx.configured:
+        return None
+
+    def read_job(timeout: float | None = None):
+        return get_job_status(
+            api_url=settings.awx.api_url, api_token=settings.awx.api_token,
+            job_id=job_id, ssl_verify=settings.awx.ssl_verify,
+        )
+
+    try:
+        if settings.awx_autoscale.enabled:
+            await run_in_threadpool(
+                ensure_awx_awake,
+                helper_url=settings.awx_autoscale.helper_url,
+                bearer_token=settings.awx_autoscale.bearer_token,
+                max_startup_wait=settings.awx_autoscale.max_startup_wait,
+            )
+            return (await run_in_threadpool(call_with_readiness_retry, read_job)).status
+        return (await run_in_threadpool(read_job)).status
+    except Exception as exc:  # noqa: BLE001 - any failure to read the job means "not proven finished"
+        logger.warning("acknowledge: job read failed: %s", _sanitize_audit_field(str(exc)))
+        return None
 
 
 async def _run_launch_operation(app: FastAPI, operation_id: str, workflow_name: str) -> None:
@@ -5615,15 +5679,7 @@ def create_app(settings: Settings | None = None, contract: AppContract | None = 
             if blocking is not None:
                 ops_store.update(op.operation_id, state=OperationState.ERROR, error="facility-busy")
                 _audit_awx_write(request, user, action="deploy", target=key, request_id=request_id, reason=reason, outcome="facility-busy")
-                return JSONResponse(
-                    {
-                        "error": "facility-busy",
-                        "advisory": True,
-                        "blocking_operation": blocking.to_dict(),
-                        "request_id": request_id,
-                    },
-                    status_code=409,
-                )
+                return JSONResponse(_facility_busy_body(blocking, request_id), status_code=409)
 
             # #202 WP1 R2-7: preflight runs only for a freshly created op, right
             # before dispatch — the earliest point after which an AWX side
@@ -5763,15 +5819,7 @@ def create_app(settings: Settings | None = None, contract: AppContract | None = 
             )
             if blocking is not None:
                 _audit_awx_write(request, user, action="deploy", target=key, request_id=request_id, reason=reason, outcome="facility-busy")
-                return JSONResponse(
-                    {
-                        "error": "facility-busy",
-                        "advisory": True,
-                        "blocking_operation": blocking.to_dict(),
-                        "request_id": request_id,
-                    },
-                    status_code=409,
-                )
+                return JSONResponse(_facility_busy_body(blocking, request_id), status_code=409)
             # #202 WP1 R2-7: preflight runs here — after both idempotency
             # guards (already-active reattach, cross-JT conflict), immediately
             # before the actual AWX side effect. Neither guard above re-runs
@@ -5919,15 +5967,7 @@ def create_app(settings: Settings | None = None, contract: AppContract | None = 
             if blocking is not None:
                 ops_store.update(op.operation_id, state=OperationState.ERROR, error="facility-busy")
                 _audit_awx_write(request, user, action="teardown", target=key, request_id=request_id, reason=reason, outcome="facility-busy")
-                return JSONResponse(
-                    {
-                        "error": "facility-busy",
-                        "advisory": True,
-                        "blocking_operation": blocking.to_dict(),
-                        "request_id": request_id,
-                    },
-                    status_code=409,
-                )
+                return JSONResponse(_facility_busy_body(blocking, request_id), status_code=409)
 
             # Spawn background task with tracking
             task = asyncio.create_task(_run_teardown_operation(
@@ -6023,15 +6063,7 @@ def create_app(settings: Settings | None = None, contract: AppContract | None = 
             )
             if blocking is not None:
                 _audit_awx_write(request, user, action="teardown", target=key, request_id=request_id, reason=reason, outcome="facility-busy")
-                return JSONResponse(
-                    {
-                        "error": "facility-busy",
-                        "advisory": True,
-                        "blocking_operation": blocking.to_dict(),
-                        "request_id": request_id,
-                    },
-                    status_code=409,
-                )
+                return JSONResponse(_facility_busy_body(blocking, request_id), status_code=409)
             job_id = await run_in_threadpool(
                 launch_job,
                 api_url=settings.awx.api_url,
@@ -6106,15 +6138,7 @@ def create_app(settings: Settings | None = None, contract: AppContract | None = 
                 blocking = _facility_busy_check(ops_store, current_target=run_id, current_action="rollback")
                 if blocking is not None:
                     _audit_awx_write(request, user, action="rollback", target=run_id, request_id=request_id, reason=reason, outcome="facility-busy")
-                    return JSONResponse(
-                        {
-                            "error": "facility-busy",
-                            "advisory": True,
-                            "blocking_operation": blocking.to_dict(),
-                            "request_id": request_id,
-                        },
-                        status_code=409,
-                    )
+                    return JSONResponse(_facility_busy_body(blocking, request_id), status_code=409)
 
             # Dedupe only (not get_or_create_exclusive/conflicts): a run_id
             # is unique to one failed deploy, so there's no "opposite
@@ -6202,15 +6226,7 @@ def create_app(settings: Settings | None = None, contract: AppContract | None = 
             )
             if blocking is not None:
                 _audit_awx_write(request, user, action="rollback", target=run_id, request_id=request_id, reason=reason, outcome="facility-busy")
-                return JSONResponse(
-                    {
-                        "error": "facility-busy",
-                        "advisory": True,
-                        "blocking_operation": blocking.to_dict(),
-                        "request_id": request_id,
-                    },
-                    status_code=409,
-                )
+                return JSONResponse(_facility_busy_body(blocking, request_id), status_code=409)
             job_id = await run_in_threadpool(
                 launch_job,
                 api_url=settings.awx.api_url,
@@ -6317,6 +6333,52 @@ def create_app(settings: Settings | None = None, contract: AppContract | None = 
             {**ops_store.get(op.operation_id).to_dict(), "drained": True, "request_id": request_id},
             status_code=200,
         )
+
+    @app.post("/api/operations/{operation_id}/acknowledge")
+    async def api_operation_acknowledge(request: Request, operation_id: str):
+        """Lift the facility block of one dirty operation (dmfdeploy/dmfdeploy#311).
+
+        Admin only. The console first reads the operation's AWX job and
+        acts only if it has finished; it does not check that the facility is
+        clean. The audit line is best effort, like every other console write.
+        """
+        user, err = _require_min_role(request, "admin")
+        if err is not None:
+            return err
+        assert user is not None
+        reason, rerr = await _require_reason(request)
+        if rerr is not None:
+            return rerr
+        assert reason is not None
+        request_id = uuid.uuid4().hex
+
+        def refuse(status: int, error: str, outcome: str) -> JSONResponse:
+            _audit_awx_write(request, user, action="acknowledge", target=operation_id, request_id=request_id, reason=reason, outcome=outcome)
+            return JSONResponse({"error": error, "request_id": request_id}, status_code=status)
+
+        ops_store = getattr(request.app.state, "operations", None)
+        seen = ops_store.state_and_job(operation_id) if ops_store is not None else None
+        if seen is None:
+            return refuse(404, "not-found", "not-found")
+        prior_state, prior_job_id = seen
+        if prior_state not in DIRTY_STATES:
+            return refuse(409, "not-dirty", f"not-dirty:{prior_state.value}")
+        status = await _job_status_or_none(settings, prior_job_id)
+        if status in _JOB_RUNNING:
+            return refuse(409, "job-running", f"job-running:{prior_state.value}")
+        if status not in _JOB_FINISHED:
+            return refuse(409, "job-unreadable", f"job-unreadable:{prior_state.value}")
+
+        result, state_now = ops_store.acknowledge_if_unchanged(operation_id, prior_state, prior_job_id)
+        if result == "gone":
+            return refuse(404, "not-found", "not-found")
+        if result == "changed":
+            return refuse(409, "state-changed", f"state-changed:{state_now}")
+        _audit_awx_write(
+            request, user, action="acknowledge", target=operation_id, request_id=request_id,
+            reason=reason, outcome=f"acknowledged:{prior_state.value}",
+        )
+        return JSONResponse({**ops_store.get(operation_id).to_dict(), "request_id": request_id})
 
     @app.get("/api/catalog/{key}/status/{job_id}")
     async def api_catalog_job_status(request: Request, key: str, job_id: int):
@@ -7048,17 +7110,8 @@ def create_app(settings: Settings | None = None, contract: AppContract | None = 
             # caller's scope; deploy/teardown/rollback blockers (out of
             # scope, GATE-A2b.5 decision #6) are unaffected.
             if not purge_op_visible_to_scope(blocking, tenant_slugs):
-                return JSONResponse(
-                    {"error": "facility-busy", "advisory": True, "request_id": request_id},
-                    status_code=409,
-                )
-            return JSONResponse(
-                {
-                    "error": "facility-busy", "advisory": True,
-                    "blocking_operation": blocking.to_dict(), "request_id": request_id,
-                },
-                status_code=409,
-            )
+                return JSONResponse(_facility_busy_body(blocking, request_id, visible=False), status_code=409)
+            return JSONResponse(_facility_busy_body(blocking, request_id), status_code=409)
 
         task = asyncio.create_task(_run_finalise_purge_operation(
             request.app, op.operation_id, slug, expected_service_ids, user.subject, user.role, reason,
