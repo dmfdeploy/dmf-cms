@@ -881,7 +881,7 @@ function FinaliseEntry({
             title={`Teardown ${entry.display_name}?`}
             description="Finalises this media function via its AWX teardown template. The action is operator-gated and recorded in the audit trail with your reason."
             confirmLabel="Confirm teardown"
-            pendingLabel="Tearing down…"
+            pendingLabel={acknowledgeMutation.isPending ? ACKNOWLEDGE_PENDING : 'Tearing down…'}
             pending={isTearingDown || acknowledgeMutation.isPending}
             error={busy ? null : teardownError}
             onConfirm={(reason) => {
