@@ -64,6 +64,10 @@ function eventTitle(event: AuditEvent): string {
       if (state === 'unknown') return `Set source${value} on ${event.target} — outcome unknown`
       return `Failed to set source${value} on ${event.target}`
     }
+    case 'acknowledge':
+      if (state === 'succeeded') return `Operation ${event.target} acknowledged`
+      if (state === 'unknown') return `Acknowledgement outcome unknown for operation ${event.target}`
+      return `Acknowledgement request for operation ${event.target} was not completed`
   }
 }
 

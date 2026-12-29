@@ -478,7 +478,7 @@ export interface AuditEventOutcome {
 
 export interface AuditEvent {
   request_id: string
-  class: 'deploy' | 'teardown' | 'switch-source' | 'auto-rollback'
+  class: 'deploy' | 'teardown' | 'switch-source' | 'auto-rollback' | 'acknowledge'
   action: string
   target: string
   // null when the action's own record never carries a workload, OR (the
