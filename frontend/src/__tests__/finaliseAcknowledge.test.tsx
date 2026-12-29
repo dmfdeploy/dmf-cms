@@ -408,6 +408,20 @@ describe('Finalise & Review: a teardown that an earlier operation blocks', () =>
     expect(within(finalise).queryByRole('button', ACK_BUTTON)).toBeNull()
   })
 
+  it('F16: while a retried teardown is pending, no acknowledge button and no dialog (control: the first refusal)', async () => {
+    const replies = [() => json(busyBody(), 409), () => new Promise<Response>(() => {})]
+    const seen = stubServer({ teardown: () => (replies.shift() ?? replies[0])() })
+    const finalise = await refuseTeardown()
+    await within(finalise).findByRole('button', ACK_BUTTON) // control: the first refusal offers it
+    fireEvent.click(within(finalise).getByRole('button', ACK_BUTTON))
+    expect(within(finalise).getByText(T6)).toBeTruthy() // the dialog is open before the retry
+    fireEvent.click(within(finalise).getByRole('button', { name: /Confirm teardown/ }))
+    await within(finalise).findByText(/Tearing down…/)
+    expect(seen.paths.filter((p) => /\/teardown$/.test(p))).toHaveLength(2)
+    expect(within(finalise).queryByRole('button', ACK_BUTTON)).toBeNull()
+    expect(within(finalise).queryByText(T6)).toBeNull()
+  })
+
   it('F10: a slow acknowledge shows the waiting text until the answer', async () => {
     let release: (r: Response) => void = () => {}
     stubServer({ acknowledge: () => new Promise<Response>((resolve) => { release = resolve }) })
