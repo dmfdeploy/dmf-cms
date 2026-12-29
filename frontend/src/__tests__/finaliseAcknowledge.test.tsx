@@ -322,6 +322,47 @@ describe('Finalise & Review: a teardown that an earlier operation blocks', () =>
     expect(within(finalise).queryByText(T6)).toBeNull()
   })
 
+  it('F13: the same dirty blocker named again after a running one shows the button, not the dialog', async () => {
+    const replies = [busyBody(), busyBody({
+      message: MESSAGE_RUNNING,
+      message_detail: undefined,
+      blocking_operation: { ...BLOCKER, state: 'running' },
+    }), busyBody()]
+    stubServer({ teardown: () => json(replies.shift() ?? busyBody(), 409) })
+    const finalise = await refuseTeardown()
+    await within(finalise).findByRole('button', ACK_BUTTON)
+    fireEvent.click(within(finalise).getByRole('button', ACK_BUTTON))
+    expect(within(finalise).getByText(T6)).toBeTruthy()
+    fireEvent.click(within(finalise).getByRole('button', { name: /Confirm teardown/ }))
+    await within(finalise).findByText(MESSAGE_RUNNING)
+    expect(within(finalise).queryByText(T6)).toBeNull()
+    fireEvent.click(within(finalise).getByRole('button', { name: /Confirm teardown/ }))
+    await within(finalise).findByText(MESSAGE_DIRTY)
+    expect(within(finalise).getByRole('button', ACK_BUTTON)).toBeTruthy()
+    expect(within(finalise).queryByText(T6)).toBeNull()
+    fireEvent.click(within(finalise).getByRole('button', ACK_BUTTON))
+    expect(within(finalise).getByText(T6)).toBeTruthy()
+  })
+
+  it('F14: a role that goes administrator, engineer, administrator shows the button, not the dialog', async () => {
+    const opts: Options = { role: 'admin' }
+    stubServer(opts)
+    const finalise = await refuseTeardown()
+    await within(finalise).findByRole('button', ACK_BUTTON)
+    fireEvent.click(within(finalise).getByRole('button', ACK_BUTTON))
+    expect(within(finalise).getByText(T6)).toBeTruthy()
+    opts.role = 'engineer'
+    opts.realRole = 'admin'
+    await mountedClient.invalidateQueries({ queryKey: ['user'] })
+    await waitFor(() => expect(within(finalise).queryByRole('button', ACK_BUTTON)).toBeNull())
+    opts.role = 'admin'
+    await mountedClient.invalidateQueries({ queryKey: ['user'] })
+    await waitFor(() => expect(within(finalise).getByRole('button', ACK_BUTTON)).toBeTruthy())
+    expect(within(finalise).queryByText(T6)).toBeNull()
+    fireEvent.click(within(finalise).getByRole('button', ACK_BUTTON))
+    expect(within(finalise).getByText(T6)).toBeTruthy()
+  })
+
   it('F10: a slow acknowledge shows the waiting text until the answer', async () => {
     let release: (r: Response) => void = () => {}
     stubServer({ acknowledge: () => new Promise<Response>((resolve) => { release = resolve }) })
