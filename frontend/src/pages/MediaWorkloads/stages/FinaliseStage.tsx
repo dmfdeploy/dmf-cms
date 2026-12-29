@@ -733,11 +733,13 @@ function FinaliseEntry({
   runningReadout: AutomationRunningReadout
 }) {
   const [arming, setArming] = useState(false)
-  const [acknowledging, setAcknowledging] = useState(false)
+  // The id of the blocker the open acknowledge panel targets.
+  const [acknowledgingId, setAcknowledgingId] = useState<string | null>(null)
   const [acknowledged, setAcknowledged] = useState(false)
   const acknowledgeMutation = useAcknowledgeOperation()
   const busy = parseFacilityBusy(teardownError)
   const blocker = busy?.blocking_operation
+  const canAcknowledgeBlocker = canAcknowledge && !!blocker && DIRTY_BLOCKER_STATES.includes(blocker.state)
   const inFlight = track.jobId !== null || track.opId !== null
   // dmfdeploy/dmfdeploy#390: SEPARATE, independent subscription to the
   // SAME query OperationStatusLine below already polls while track.opId is
@@ -834,14 +836,14 @@ function FinaliseEntry({
                     <dt className="inline">{BLOCKING_LABELS.state}: </dt><dd className="inline">{OPERATION_LABEL[blocker.state]}</dd>{' · '}
                     <dt className="inline">{BLOCKING_LABELS.id}: </dt><dd className="inline font-mono">{blocker.operation_id}</dd>
                   </dl>
-                  {canAcknowledge && DIRTY_BLOCKER_STATES.includes(blocker.state) && !acknowledging && (
-                    <button className="btn btn-secondary btn-sm mt-1" onClick={() => { acknowledgeMutation.reset(); setAcknowledging(true) }}>
+                  {canAcknowledgeBlocker && acknowledgingId !== blocker.operation_id && (
+                    <button className="btn btn-secondary btn-sm mt-1" onClick={() => { acknowledgeMutation.reset(); setAcknowledgingId(blocker.operation_id) }}>
                       {ACKNOWLEDGE_BUTTON}
                     </button>
                   )}
                 </div>
               )}
-              {acknowledging && blocker && (
+              {canAcknowledgeBlocker && acknowledgingId === blocker.operation_id && (
                 <ReasonConfirm
                   title={ACKNOWLEDGE_BUTTON}
                   description={ACKNOWLEDGE_DESCRIPTION}
@@ -855,7 +857,7 @@ function FinaliseEntry({
                       { operationId: blocker.operation_id, reason },
                       {
                         onSuccess: () => {
-                          setAcknowledging(false)
+                          setAcknowledgingId(null)
                           setArming(false)
                           setAcknowledged(true)
                           onTeardownErrorCleared()
@@ -863,7 +865,7 @@ function FinaliseEntry({
                       },
                     )
                   }}
-                  onCancel={() => setAcknowledging(false)}
+                  onCancel={() => setAcknowledgingId(null)}
                 />
               )}
             </div>
