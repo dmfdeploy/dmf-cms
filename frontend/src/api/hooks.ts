@@ -454,8 +454,11 @@ export function useTeardownCatalog() {
   })
 }
 
+export const ACKNOWLEDGE_MUTATION_KEY = ['acknowledge-operation']
+
 export function useAcknowledgeOperation() {
   return useMutation({
+    mutationKey: ACKNOWLEDGE_MUTATION_KEY,
     mutationFn: ({ operationId, reason }: { operationId: string; reason: string }) =>
       apiCall<Operation>(`/api/operations/${encodeURIComponent(operationId)}/acknowledge`, {
         method: 'POST',

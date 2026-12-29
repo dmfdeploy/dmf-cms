@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { Link } from 'react-router'
-import { useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useQueryClient } from '@tanstack/react-query'
 import { Trash2 } from 'lucide-react'
 import {
   _WATCHED_TERMINAL_STATES,
   catalogJobStatusQuery,
   isOperation,
+  ACKNOWLEDGE_MUTATION_KEY,
   useAcknowledgeOperation,
   useCatalog,
   useOperationStatus,
@@ -737,6 +738,7 @@ function FinaliseEntry({
   const [acknowledgingId, setAcknowledgingId] = useState<string | null>(null)
   const [acknowledged, setAcknowledged] = useState(false)
   const acknowledgeMutation = useAcknowledgeOperation()
+  const acknowledging = useIsMutating({ mutationKey: ACKNOWLEDGE_MUTATION_KEY }) > 0
   const busy = parseFacilityBusy(teardownError)
   const blocker = busy?.blocking_operation
   // Read when the acknowledge answers: its closure holds the render it started in.
@@ -881,8 +883,8 @@ function FinaliseEntry({
             title={`Teardown ${entry.display_name}?`}
             description="Finalises this media function via its AWX teardown template. The action is operator-gated and recorded in the audit trail with your reason."
             confirmLabel="Confirm teardown"
-            pendingLabel={acknowledgeMutation.isPending ? ACKNOWLEDGE_PENDING : 'Tearing down…'}
-            pending={isTearingDown || acknowledgeMutation.isPending}
+            pendingLabel={acknowledging ? ACKNOWLEDGE_PENDING : 'Tearing down…'}
+            pending={isTearingDown || acknowledging}
             error={busy ? null : teardownError}
             onConfirm={(reason) => {
               // umbrella #386 / WP-3 spec B2: close ONLY on success — see

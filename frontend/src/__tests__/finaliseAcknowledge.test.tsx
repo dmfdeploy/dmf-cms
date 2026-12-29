@@ -450,7 +450,7 @@ describe('Finalise & Review: the teardown and acknowledge requests do not overla
     await within(finalise).findByText(T9)
   })
 
-  it('G3: an acknowledge that succeeds after another entry started a teardown leaves that teardown pending', async () => {
+  it('G3: while one entry acknowledges, another entry cannot start a teardown', async () => {
     let release: (r: Response) => void = () => {}
     const seen = stubServer({
       second: true,
@@ -461,14 +461,17 @@ describe('Finalise & Review: the teardown and acknowledge requests do not overla
     await openAcknowledge(seen, finalise)
     fireEvent.click(within(finalise).getByRole('button', { name: 'Acknowledge' }))
     await within(finalise).findAllByText(T8)
-    fireEvent.click(within(finalise).getAllByRole('button', { name: /Teardown/ })[0])
-    fireEvent.change(within(finalise).getAllByRole('textbox').at(-1)!, { target: { value: 'go' } })
-    fireEvent.click(within(finalise).getByRole('button', { name: /Confirm teardown/ }))
-    await waitFor(() => expect(teardownCalls(seen)).toBe(2))
+    const teardowns = within(finalise).getAllByRole('button', { name: /Teardown/ })
+    fireEvent.click(teardowns[teardowns.length - 1])
+    const boxes = within(finalise).getAllByRole('textbox')
+    fireEvent.change(boxes[boxes.length - 1], { target: { value: 'go' } })
+    const confirms = within(finalise).getAllByRole('button', TEARDOWN_CONFIRM) as HTMLButtonElement[]
+    expect(confirms.length).toBeGreaterThan(1)
+    expect(confirms.every((c) => c.disabled && c.textContent === T8)).toBe(true)
+    confirms.forEach((c) => fireEvent.click(c))
+    expect(teardownCalls(seen)).toBe(1)
     release(json({ ...BLOCKER, state: 'run_failed', request_id: 'r' }))
-    await waitFor(() => expect(within(finalise).queryAllByText(T8)).toHaveLength(0))
-    const pending = within(finalise).getByRole('button', { name: /Tearing down/ }) as HTMLButtonElement
-    expect(pending.disabled).toBe(true)
+    await within(finalise).findByText(T9)
   })
 })
 
