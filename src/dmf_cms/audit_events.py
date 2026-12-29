@@ -663,12 +663,14 @@ EXCLUDED_SCOPE = "excluded-scope"
 
 _GATE_OPERATOR = "operator"
 _GATE_MEDIA_WORKLOADS = "media-workloads"
+_GATE_ADMIN = "admin"
 
 _CLASS_INFO = {
     "deploy": {"status": COVERED, "gate": _GATE_OPERATOR},
     "teardown": {"status": COVERED, "gate": _GATE_OPERATOR},
     "switch-source": {"status": COVERED, "gate": _GATE_MEDIA_WORKLOADS},
     "auto-rollback": {"status": COVERED, "gate": _GATE_OPERATOR},
+    "acknowledge": {"status": COVERED, "gate": _GATE_ADMIN},
     "finalise-purge": {"status": EXCLUDED_ACCESS, "gate": None},
     "launch": {"status": EXCLUDED_SCOPE, "gate": None},
     "verify-drain": {"status": EXCLUDED_SCOPE, "gate": None},
@@ -755,6 +757,8 @@ def user_passes_gate(cls: str, *, role: str, groups: tuple[str, ...]) -> bool:
     gate = _CLASS_INFO[cls]["gate"]
     if gate == _GATE_OPERATOR:
         return role_at_least(role, "operator")
+    if gate == _GATE_ADMIN:
+        return role_at_least(role, "admin")
     if gate == _GATE_MEDIA_WORKLOADS:
         return role_at_least(role, "engineer") or MEDIA_ENGINEERS_GROUP in groups
     return False  # excluded classes have no gate; never rendered to anyone
@@ -881,6 +885,8 @@ def resolve_outcome_state(action: str, outcome: str) -> str:
         return "unknown"
     if action == "switch-source":
         return "succeeded" if outcome == "active" else "failed"
+    if action == "acknowledge":
+        return "succeeded" if outcome.startswith("acknowledged:") else "failed"
     acceptance = _ACCEPTANCE_OUTCOMES.get(action)
     if acceptance is not None:
         return "in_flight" if outcome in acceptance else "failed"
