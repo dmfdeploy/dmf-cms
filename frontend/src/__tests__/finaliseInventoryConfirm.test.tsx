@@ -639,3 +639,16 @@ describe('useCatalogJobStatus: a hidden tab does not delay the job outcome', () 
     expect(server.jobReads).toBeGreaterThan(reads)
   }, 20_000)
 })
+
+describe('Finalise & Review: the confirmation says where the reason goes', () => {
+  it('says the console tries to write the reason to the activity log', async () => {
+    stubServer({ catalogLifecycle: 'active', operationState: 'run_complete' })
+    const { finalise } = await mountFinalise(newQueryClient())
+    fireEvent.click(within(finalise).getAllByRole('button', { name: /Teardown/ })[0])
+    expect(
+      within(finalise).getByText(
+        'Finalises this media function via its AWX teardown template. The action is operator-gated, and the console tries to write your reason to the activity log.',
+      ),
+    ).toBeTruthy()
+  })
+})

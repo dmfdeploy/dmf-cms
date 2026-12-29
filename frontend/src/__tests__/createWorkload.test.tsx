@@ -2179,3 +2179,16 @@ describe('Provision: withdrawn until the first inventory read settles', () => {
     expect(h.deploy).toHaveLength(1)
   })
 })
+
+describe('Provision: the confirmation says where the reason goes', () => {
+  it('says the console tries to write the reason to the activity log', async () => {
+    mkFetch()
+    renderCreate()
+    await screen.findByRole('heading', { name: 'Identity' })
+    const provision = await reachProvision()
+    fireEvent.click(within(provision).getByRole('button', { name: '▶ Provision now' }))
+    expect(
+      within(provision).getByText(/Operator-gated: the console tries to write your reason to the activity log\.$/),
+    ).toBeTruthy()
+  })
+})

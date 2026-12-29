@@ -15,7 +15,7 @@
  *    genuinely having nothing.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import JobsLane from '../pages/Activity/JobsLane'
@@ -622,5 +622,29 @@ describe('History lane: Recent Jobs panel title/badge outcome agreement', () => 
     const matches = await screen.findAllByText(/Unknown/)
     expect(matches.length).toBe(2)
     expect(screen.queryByText(/^Queued/)).toBeNull()
+  })
+})
+
+describe('Jobs lane: the confirmation says where the reason goes', () => {
+  it('says the console tries to write the reason to the activity log', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = (typeof input === 'string' ? input : (input as Request).url).toString()
+        if (url.endsWith('/api/me')) return json(identity())
+        if (url.endsWith('/api/workflows')) {
+          return json({
+            templates: [{ id: 1, name: 'media-launch-demo', description: 'Launch demo', type: 'job_template' }],
+            reason: '',
+          })
+        }
+        return json({})
+      }),
+    )
+    renderWithQuery(<JobsLane />)
+    fireEvent.click(await screen.findByRole('button', { name: /Launch/ }))
+    expect(
+      screen.getByText('Runs this AWX workflow. The action is operator-gated, and the console tries to write your reason to the activity log.'),
+    ).toBeTruthy()
   })
 })

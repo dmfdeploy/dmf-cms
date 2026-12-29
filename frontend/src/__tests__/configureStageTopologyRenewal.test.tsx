@@ -323,3 +323,18 @@ describe('ConfigureStage switch control — topology polling (umbrella #402)', (
     expect(screen.queryByRole('button', { name: 'Switch source' })).toBeNull()
   })
 })
+
+describe('Configure stage: the confirmation says where the reason goes', () => {
+  it('says the console tries to write the reason to the activity log', async () => {
+    vi.useFakeTimers()
+    stubFetch(() => json(freshTopology()))
+    renderConfigure(new QueryClient({ defaultOptions: { queries: { retry: false } } }))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50)
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Switch source' }))
+    expect(
+      screen.getByText(/Re-points this viewer to a different source, and the console tries to write your reason to the activity log\.$/),
+    ).toBeTruthy()
+  })
+})
