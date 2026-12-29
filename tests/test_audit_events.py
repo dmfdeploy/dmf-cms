@@ -728,6 +728,28 @@ def test_gate_viewer_in_media_engineers_passes_only_switch_source():
     assert audit_events.user_passes_gate("deploy", role="viewer", groups=groups) is False
 
 
+def test_row_23_acknowledge_is_a_covered_class_for_admins_only():
+    assert audit_events.classify_record("acknowledge", "alice", "admin") == "acknowledge"
+    assert audit_events._CLASS_INFO["acknowledge"]["status"] == audit_events.COVERED
+    assert audit_events.user_passes_gate("acknowledge", role="admin", groups=()) is True
+    for role in ("operator", "engineer", "viewer"):
+        assert audit_events.user_passes_gate("acknowledge", role=role, groups=("media-engineers",)) is False
+    assert {"class": "acknowledge", "reason": "access"} not in audit_events.EXCLUDED_DISCLOSURE
+    assert all(item["class"] != "acknowledge" for item in audit_events.EXCLUDED_DISCLOSURE)
+
+
+def test_row_23_an_acknowledged_outcome_succeeded_and_every_refusal_failed():
+    state = audit_events.resolve_outcome_state
+    assert state("acknowledge", "acknowledged:run_status_unknown") == "succeeded"
+    assert state("acknowledge", "acknowledged:failed_rollback_required") == "succeeded"
+    for refusal in (
+        "not-found", "not-dirty:run_failed", "job-unreadable:run_status_unknown",
+        "job-running:run_status_unknown", "state-changed:run_failed", "something-new",
+    ):
+        assert state("acknowledge", refusal) == "failed"
+    assert state("acknowledge", "") == "unknown"
+
+
 def test_gate_excluded_classes_pass_for_nobody():
     for cls in ("finalise-purge", "launch", "verify-drain", "rollback"):
         assert audit_events.user_passes_gate(cls, role="admin", groups=("media-engineers",)) is False
