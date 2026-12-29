@@ -10,6 +10,7 @@ would be exactly the tautology AC 5a rules out).
 
 from __future__ import annotations
 
+import inspect
 import logging
 
 from fastapi.testclient import TestClient
@@ -866,7 +867,10 @@ def _acknowledge_lines(monkeypatch):
         ),
     ]
 
+    real = audit_events.loki.query_range
+
     def query(**kwargs):
+        inspect.signature(real).bind(**kwargs)  # a missing or unexpected keyword fails here
         return [{"stream": {}, "values": [[str(i), line] for i, line in enumerate(lines)]}]
 
     monkeypatch.setattr(audit_events.loki, "query_range", query)
