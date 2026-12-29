@@ -75,6 +75,14 @@ export const OPERATION_STATES = [
 
 export type OperationState = (typeof OPERATION_STATES)[number]
 
+/** The 409 body of a refusal because another operation blocks the facility. */
+export interface FacilityBusyBody {
+  error: 'facility-busy'
+  message: string
+  message_detail?: string
+  blocking_operation?: Operation
+}
+
 export interface Operation {
   operation_id: string
   action: 'launch' | 'deploy' | 'teardown' | 'finalise-purge'

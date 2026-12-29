@@ -454,6 +454,17 @@ export function useTeardownCatalog() {
   })
 }
 
+export function useAcknowledgeOperation() {
+  return useMutation({
+    mutationFn: ({ operationId, reason }: { operationId: string; reason: string }) =>
+      apiCall<Operation>(`/api/operations/${encodeURIComponent(operationId)}/acknowledge`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason }),
+      }),
+  })
+}
+
 export function catalogJobStatusQuery(key: string, jobId: number | null) {
   return {
     queryKey: ['catalog-job', key, jobId],
