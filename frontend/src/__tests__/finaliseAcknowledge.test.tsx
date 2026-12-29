@@ -363,6 +363,46 @@ describe('Finalise & Review: a teardown that an earlier operation blocks', () =>
     expect(within(finalise).getByText(T6)).toBeTruthy()
   })
 
+  it('F15: cancelling the teardown confirmation, then arming it again, shows the button, not the dialog', async () => {
+    stubServer()
+    const finalise = await refuseTeardown()
+    await within(finalise).findByRole('button', ACK_BUTTON)
+    fireEvent.click(within(finalise).getByRole('button', ACK_BUTTON))
+    expect(within(finalise).getByText(T6)).toBeTruthy() // control: the dialog is open
+    const cancels = within(finalise).getAllByRole('button', { name: 'Cancel' })
+    fireEvent.click(cancels[cancels.length - 1]) // the teardown confirmation's own Cancel
+    expect(within(finalise).queryByText(T6)).toBeNull()
+    fireEvent.click(within(finalise).getAllByRole('button', { name: /Teardown/ })[0])
+    expect(within(finalise).getByRole('button', ACK_BUTTON)).toBeTruthy()
+    expect(within(finalise).queryByText(T6)).toBeNull()
+    fireEvent.click(within(finalise).getByRole('button', ACK_BUTTON))
+    expect(within(finalise).getByText(T6)).toBeTruthy()
+  })
+
+  it('F15 control: cancelling the acknowledge dialog itself, then clicking the button, opens it once', async () => {
+    stubServer()
+    const finalise = await refuseTeardown()
+    await within(finalise).findByRole('button', ACK_BUTTON)
+    fireEvent.click(within(finalise).getByRole('button', ACK_BUTTON))
+    const cancels = within(finalise).getAllByRole('button', { name: 'Cancel' })
+    fireEvent.click(cancels[0]) // the acknowledge dialog's Cancel
+    expect(within(finalise).queryByText(T6)).toBeNull()
+    expect(within(finalise).getByRole('button', ACK_BUTTON)).toBeTruthy()
+  })
+
+  it('F15 control: after a successful acknowledge, arming teardown again shows no dialog', async () => {
+    stubServer()
+    const finalise = await refuseTeardown()
+    await within(finalise).findByRole('button', ACK_BUTTON)
+    fireEvent.click(within(finalise).getByRole('button', ACK_BUTTON))
+    fireEvent.change(within(finalise).getAllByRole('textbox')[0], { target: { value: 'checked' } })
+    fireEvent.click(within(finalise).getByRole('button', { name: 'Acknowledge' }))
+    await within(finalise).findByText(T9)
+    fireEvent.click(within(finalise).getAllByRole('button', { name: /Teardown/ })[0])
+    expect(within(finalise).queryByText(T6)).toBeNull()
+    expect(within(finalise).queryByRole('button', ACK_BUTTON)).toBeNull()
+  })
+
   it('F10: a slow acknowledge shows the waiting text until the answer', async () => {
     let release: (r: Response) => void = () => {}
     stubServer({ acknowledge: () => new Promise<Response>((resolve) => { release = resolve }) })
