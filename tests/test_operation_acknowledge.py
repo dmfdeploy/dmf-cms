@@ -161,8 +161,9 @@ def _now(client, op):
     return client.app.state.operations.get(op.operation_id)
 
 
-def _assert_refused(client, audit, resp, *, status, error, op, outcome):  # noqa: PLR0913
-    """One refusal, checked end to end; ``outcome`` None means no audit line."""
+def _assert_refused(client, audit, resp, op, expect):
+    """One refusal, checked end to end. ``expect`` is (status, error, outcome); outcome None means no audit line."""
+    status, error, outcome = expect
     before = op.to_dict() if op is not None else None
     body = resp.json()
     assert resp.status_code == status, resp.text
@@ -268,7 +269,7 @@ def test_row_4_an_operation_that_is_not_dirty_is_refused(awx, audit, state):
         op = _dirty(client, state)
         before = op.to_dict()
         resp = _ack(client, op.operation_id)
-        _assert_refused(client, audit, resp, status=409, error="not-dirty", op=op, outcome=f"not-dirty:{state.value}")
+        _assert_refused(client, audit, resp, op, (409, "not-dirty", f"not-dirty:{state.value}"))
         _unchanged(client, op, before)
     assert awx.reads == 0
 
@@ -292,7 +293,7 @@ def test_row_6_a_job_that_still_runs_blocks_the_acknowledge(awx, audit, job_stat
         op = _dirty(client, OperationState.RUN_STATUS_UNKNOWN)
         before = op.to_dict()
         resp = _ack(client, op.operation_id)
-        _assert_refused(client, audit, resp, status=409, error="job-running", op=op, outcome="job-running:run_status_unknown")
+        _assert_refused(client, audit, resp, op, (409, "job-running", "job-running:run_status_unknown"))
         _unchanged(client, op, before)
 
 
@@ -306,7 +307,7 @@ def test_row_7_a_job_read_that_fails_is_unreadable(awx, audit, failure):
         op = _dirty(client, OperationState.RUN_STATUS_UNKNOWN)
         before = op.to_dict()
         resp = _ack(client, op.operation_id)
-        _assert_refused(client, audit, resp, status=409, error="job-unreadable", op=op, outcome="job-unreadable:run_status_unknown")
+        _assert_refused(client, audit, resp, op, (409, "job-unreadable", "job-unreadable:run_status_unknown"))
         _unchanged(client, op, before)
 
 
@@ -315,7 +316,7 @@ def test_row_7_awx_not_configured_is_unreadable(awx, audit):
         op = _dirty(client, OperationState.RUN_STATUS_UNKNOWN)
         before = op.to_dict()
         resp = _ack(client, op.operation_id)
-        _assert_refused(client, audit, resp, status=409, error="job-unreadable", op=op, outcome="job-unreadable:run_status_unknown")
+        _assert_refused(client, audit, resp, op, (409, "job-unreadable", "job-unreadable:run_status_unknown"))
         _unchanged(client, op, before)
     assert awx.reads == 0
 
@@ -325,9 +326,7 @@ def test_row_7_an_operation_with_no_job_id_is_unreadable(awx, audit):
         op = _dirty(client, OperationState.FAILED_ROLLBACK_REQUIRED, job_id=None)
         before = op.to_dict()
         resp = _ack(client, op.operation_id)
-        _assert_refused(
-            client, audit, resp, status=409, error="job-unreadable", op=op, outcome="job-unreadable:failed_rollback_required"
-        )
+        _assert_refused(client, audit, resp, op, (409, "job-unreadable", "job-unreadable:failed_rollback_required"))
         _unchanged(client, op, before)
     assert awx.reads == 0
 
@@ -339,7 +338,7 @@ def test_row_8d_a_status_outside_the_known_set_is_unreadable(awx, audit, status)
         op = _dirty(client, OperationState.RUN_STATUS_UNKNOWN)
         before = op.to_dict()
         resp = _ack(client, op.operation_id)
-        _assert_refused(client, audit, resp, status=409, error="job-unreadable", op=op, outcome="job-unreadable:run_status_unknown")
+        _assert_refused(client, audit, resp, op, (409, "job-unreadable", "job-unreadable:run_status_unknown"))
         _unchanged(client, op, before)
 
 
@@ -387,9 +386,7 @@ def test_row_8b_a_change_from_dirty_to_dirty_during_the_read_is_state_changed(aw
         awx.on_read = lambda: ops.update(op.operation_id, state=OperationState.ROLLBACK_INCOMPLETE)
         resp = _ack(client, op.operation_id)
         before = _now(client, op).to_dict()
-        _assert_refused(
-            client, audit, resp, status=409, error="state-changed", op=op, outcome="state-changed:rollback_incomplete"
-        )
+        _assert_refused(client, audit, resp, op, (409, "state-changed", "state-changed:rollback_incomplete"))
         assert before["state"] == "rollback_incomplete"
         assert ACK_DETAIL not in (before["error"] or "")
 
@@ -400,9 +397,7 @@ def test_row_8c_a_new_job_id_during_the_read_is_state_changed(awx, audit):
         ops = client.app.state.operations
         awx.on_read = lambda: ops.update(op.operation_id, job_id=88)
         resp = _ack(client, op.operation_id)
-        _assert_refused(
-            client, audit, resp, status=409, error="state-changed", op=op, outcome="state-changed:run_status_unknown"
-        )
+        _assert_refused(client, audit, resp, op, (409, "state-changed", "state-changed:run_status_unknown"))
         after = _now(client, op)
         assert (after.state, after.job_id) == (OperationState.RUN_STATUS_UNKNOWN, 88)
         assert ACK_DETAIL not in (after.error or "")
@@ -536,9 +531,7 @@ def test_w2_a_failed_wake_is_unreadable_and_the_job_is_never_read(awx, audit):
         op = _dirty(client)
         before = op.to_dict()
         resp = _ack(client, op.operation_id)
-        _assert_refused(
-            client, audit, resp, status=409, error="job-unreadable", op=op, outcome="job-unreadable:failed_rollback_required"
-        )
+        _assert_refused(client, audit, resp, op, (409, "job-unreadable", "job-unreadable:failed_rollback_required"))
         _unchanged(client, op, before)
     assert (awx.wakes, awx.reads) == (1, 0)
 
@@ -559,9 +552,7 @@ def test_w3b_reads_that_keep_failing_after_the_wake_are_unreadable(awx, audit):
         op = _dirty(client)
         before = op.to_dict()
         resp = _ack(client, op.operation_id)
-        _assert_refused(
-            client, audit, resp, status=409, error="job-unreadable", op=op, outcome="job-unreadable:failed_rollback_required"
-        )
+        _assert_refused(client, audit, resp, op, (409, "job-unreadable", "job-unreadable:failed_rollback_required"))
         _unchanged(client, op, before)
     assert awx.wakes == 1
     assert awx.reads >= 2
@@ -573,9 +564,7 @@ def test_w4_a_job_that_still_runs_after_the_wake_blocks_the_acknowledge(awx, aud
         op = _dirty(client)
         before = op.to_dict()
         resp = _ack(client, op.operation_id)
-        _assert_refused(
-            client, audit, resp, status=409, error="job-running", op=op, outcome="job-running:failed_rollback_required"
-        )
+        _assert_refused(client, audit, resp, op, (409, "job-running", "job-running:failed_rollback_required"))
         _unchanged(client, op, before)
     assert awx.wakes == 1
 
@@ -661,11 +650,10 @@ def _deploy(client):
     return client.post("/api/catalog/mxl-videotestsrc/deploy", json={"reason": "x"})
 
 
-@pytest.mark.parametrize(("autoscale", "dispatched"), [(True, 202), (False, 200)])
+@pytest.mark.parametrize("mode", [(True, 202), (False, 200)], ids=["async", "sync"])
 @pytest.mark.parametrize("route", [_teardown, _deploy], ids=["row-10-teardown", "row-11-deploy"])
-def test_rows_10_11_an_acknowledged_operation_no_longer_blocks_teardown_or_deploy(  # noqa: PLR0913
-    awx_spy, awx, audit, route, autoscale, dispatched
-):
+def test_rows_10_11_an_acknowledged_operation_no_longer_blocks_teardown_or_deploy(awx_spy, awx, audit, route, mode):
+    autoscale, dispatched = mode
     with _console(autoscale=autoscale) as client:
         op = _dirty(client)
         first = route(client)
@@ -734,17 +722,17 @@ def _rollback(client):
 @pytest.mark.parametrize("autoscale", [True, False], ids=["async", "sync"])
 @pytest.mark.parametrize("route", [_teardown, _deploy, _rollback], ids=["teardown", "deploy", "rollback"])
 @pytest.mark.parametrize(
-    ("state", "message", "detail"),
+    "blocker",  # (state, message, message_detail)
     [
         (OperationState.FAILED_ROLLBACK_REQUIRED, T1, T1D),
         (OperationState.ROLLBACK_INCOMPLETE, T1, T1D),
         (OperationState.RUN_STATUS_UNKNOWN, T1, T1D),
         (OperationState.RUNNING, T2, None),
     ],
+    ids=lambda b: b[0].value,
 )
-def test_rows_20_21_the_facility_busy_body_carries_the_sentence(  # noqa: PLR0913
-    awx_spy, route, autoscale, state, message, detail
-):
+def test_rows_20_21_the_facility_busy_body_carries_the_sentence(awx_spy, route, autoscale, blocker):
+    state, message, detail = blocker
     with _console(OPERATOR, autoscale=autoscale) as client:
         op = _dirty(client, state, target="some-other-key")
         resp = route(client)
