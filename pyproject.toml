@@ -9,6 +9,7 @@ description = "DMF Console - operator-facing control surface for the dmfdeploy p
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+  "anyio>=4.1",
   "fastapi>=0.115,<1",
   "itsdangerous>=2.2,<3",
   "PyYAML>=6.0,<7",
