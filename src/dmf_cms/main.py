@@ -105,6 +105,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 
+import anyio.to_thread
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -1108,8 +1109,9 @@ async def _inventory_write_refusal(
     netbox_url = settings.netbox.api_url
     tenant_slugs = settings.media_tenancy.tenants_for(user.groups)
     try:
+        # On a timeout the request stops waiting; the read finishes in the background.
         await asyncio.wait_for(
-            run_in_threadpool(
+            anyio.to_thread.run_sync(
                 media_workloads.ensure_inventory_read,
                 netbox_url,
                 tenant_slugs,
@@ -1124,6 +1126,7 @@ async def _inventory_write_refusal(
                     settings.mxl.sidecar_ports,
                     catalog_dir=CATALOG_DIR,
                 ),
+                abandon_on_cancel=True,
             ),
             timeout=media_workloads.COLD_READ_TIMEOUT_SECONDS,
         )
